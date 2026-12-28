@@ -11,20 +11,24 @@ import {
 } from "./cskh-engine";
 
 describe("cskh-engine", () => {
-  it("defaults to general retail industry while supporting cosmetics and TPBVSK guardrails when configured", () => {
-    const generalShopee = detectCskhBotContext({
+  it("defaults to fashion industry for HPFashionBot while supporting cosmetics and TPBVSK guardrails when configured", () => {
+    const fashionShopee = detectCskhBotContext({
       name: "Bộ Phận CSKH Shopee",
       title: "Chăm Sóc Khách Hàng Gian Hàng Thời Trang",
     });
-    expect(generalShopee.platform).toBe("shopee");
-    expect(generalShopee.industry).toBe("general");
-    expect(generalShopee.defaultSlaTargetPct).toBe(90);
-    expect(generalShopee.warehouseBotMention).toBe("Bộ phận Kho Vận Shopee");
-    expect(generalShopee.mandatoryTpbvskDisclaimer).toBeNull();
+    expect(fashionShopee.platform).toBe("shopee");
+    expect(fashionShopee.industry).toBe("fashion");
+    expect(fashionShopee.defaultSlaTargetPct).toBe(90);
+    expect(fashionShopee.headerTitle).toContain("Thời Trang");
+    expect(fashionShopee.slaWindowLabel).toContain("Shopee");
+    expect(fashionShopee.p0Hint).not.toContain("Kích ứng");
+    expect(fashionShopee.p1Hint).not.toContain("Bầu");
+    expect(fashionShopee.warehouseBotMention).toBe("Bộ phận Kho Vận Shopee");
+    expect(fashionShopee.mandatoryTpbvskDisclaimer).toBeNull();
 
-    const initialGeneral = createDefaultCskhStudioState({ name: "Bộ Phận CSKH Shopee" });
-    expect(initialGeneral.tickets).toEqual([]);
-    expect(initialGeneral.reviews).toEqual([]);
+    const initialFashion = createDefaultCskhStudioState({ name: "Bộ Phận CSKH Shopee" });
+    expect(initialFashion.tickets).toEqual([]);
+    expect(initialFashion.reviews).toEqual([]);
 
     const ttCosmetics = detectCskhBotContext({
       name: "CSKH · TikTok Shop",
@@ -34,6 +38,14 @@ describe("cskh-engine", () => {
     expect(ttCosmetics.industry).toBe("cosmetics");
     expect(ttCosmetics.defaultSlaTargetPct).toBe(95);
     expect(ttCosmetics.warehouseBotMention).toBe("Bộ phận Kho Vận TikTok");
+
+    const spCosmetics = detectCskhBotContext({
+      name: "CSKH · Shopee",
+      title: "CSKH & Tư Vấn Mỹ Phẩm Shopee",
+    });
+    expect(spCosmetics.platform).toBe("shopee");
+    expect(spCosmetics.slaWindowLabel).toContain("Shopee");
+    expect(spCosmetics.platformHealthBadge).toContain("Shopee");
 
     const spTpbvsk = detectCskhBotContext({
       name: "CSKH · Shopee",
@@ -46,10 +58,10 @@ describe("cskh-engine", () => {
 
     const shopeeSafeText =
       "Dạ Anh/Chị nhắn ngay tại Shopee Chat để nhận ưu đãi Shopee Voucher và Shopee Xu chính hãng ạ!";
-    expect(scanCskhMessageGuardrails(shopeeSafeText, generalShopee).clean).toBe(true);
+    expect(scanCskhMessageGuardrails(shopeeSafeText, fashionShopee).clean).toBe(true);
 
     const shopeeRivalText = "Dạ bên TikTok Shop của shop đang có livestream rẻ hơn đó ạ.";
-    const rivalOnShopee = scanCskhMessageGuardrails(shopeeRivalText, generalShopee);
+    const rivalOnShopee = scanCskhMessageGuardrails(shopeeRivalText, fashionShopee);
     expect(rivalOnShopee.canSendSafely).toBe(false);
     expect(rivalOnShopee.violations.some((v) => v.id === "zone_b_rival_platform")).toBe(true);
 
@@ -125,13 +137,39 @@ describe("cskh-engine", () => {
         .priority,
     ).toBe("P1");
 
+    expect(
+      detectCustomerInquiryPriority("Shop gửi nhầm size M sang L mình muốn đổi size", "fashion")
+        .priority,
+    ).toBe("P1");
+
     const meta = { name: "CSKH · Shopee", title: "CSKH & Đánh Giá Shopee" };
     const initial = createDefaultCskhStudioState(meta);
     initial.sla.currentChatResponsePct = 94;
+    initial.tickets.push({
+      id: "tkt-hp-1",
+      priority: "P2",
+      orderCode: "CHƯA CÓ MÃ ĐƠN",
+      customerName: "hanongqua",
+      category: "consult_p2",
+      customerMessage: "2xl knao về hàng ạ",
+      safeDraftReply: "Dạ mẫu VD901 size 2XL màu trắng dự kiến cuối tuần về hàng ạ.",
+      status: "open",
+      productCode: "VD901",
+      productName: "Áo trễ vai VD901",
+      productVariant: "Trắng · 2XL",
+      productPrice: "189.000đ",
+      stockSizeNote: "2XL Trắng: 0 · XL Trắng: 6",
+      recentMessages: [
+        { sender: "customer", kind: "product", text: "Đang xem Áo VD901", time: "08:14" },
+        { sender: "customer", text: "2xl knao về hàng ạ", time: "08:15" },
+      ],
+    });
     const md = serializeCskhMemoryDoc(meta.name, initial, meta);
     expect(md).toContain("Hiện đạt 94%");
     const parsed = parseCskhMemoryDoc(md, meta);
     expect(parsed?.sla.currentChatResponsePct).toBe(94);
-    expect(parsed?.tickets.length).toBe(0);
+    expect(parsed?.tickets.length).toBe(1);
+    expect(parsed?.tickets[0]?.productCode).toBe("VD901");
+    expect(parsed?.tickets[0]?.recentMessages).toHaveLength(2);
   });
 });

@@ -1,5 +1,5 @@
 export type CskhPlatform = "tiktok" | "shopee";
-export type CskhIndustry = "general" | "cosmetics" | "tpbvsk";
+export type CskhIndustry = "fashion" | "general" | "cosmetics" | "tpbvsk";
 export type CskhTicketPriority = "P0" | "P1" | "P2";
 export type CskhTicketStatus = "open" | "waiting_customer" | "resolved";
 export type CskhReviewStatus = "pending_3b" | "replied_3b";
@@ -12,6 +12,13 @@ export type CskhTicketCategory =
   | "legal_doc_p1"
   | "consult_p2";
 
+export interface CskhConversationMessage {
+  sender: "customer" | "shop";
+  text: string;
+  time?: string;
+  kind?: "text" | "product" | "order" | "image";
+}
+
 export interface CskhTicketItem {
   id: string;
   demo?: boolean;
@@ -23,6 +30,17 @@ export interface CskhTicketItem {
   safeDraftReply: string;
   status: CskhTicketStatus;
   zaloAlerted?: boolean;
+  productCode?: string;
+  productName?: string;
+  productVariant?: string;
+  productPrice?: string;
+  productImage?: string;
+  productUrl?: string;
+  recentMessages?: CskhConversationMessage[];
+  orderSummary?: string;
+  stockSizeNote?: string;
+  chatUrl?: string;
+  lastMessageAt?: string;
 }
 
 export interface CskhBadReviewItem {
@@ -72,6 +90,9 @@ export interface CskhBotContext {
   slaWindowLabel: string;
   defaultSlaTargetPct: number;
   platformHealthBadge: string;
+  p0Hint: string;
+  p1Hint: string;
+  searchPlaceholder: string;
   mandatoryTpbvskDisclaimer: string | null;
   screeningTitle: string;
   screeningQuestions: string[];
@@ -105,8 +126,8 @@ export const CSKH_MEMORY_PATH = "memory/cskh-studio.md";
 export const MANDATORY_TPBVSK_DISCLAIMER =
   "Thực phẩm này không phải là thuốc và không có tác dụng thay thế thuốc chữa bệnh.";
 
-const GENERAL_FIREWALL_SUMMARY =
-  "TƯỜNG LỬA AN TOÀN CHAT SÀN & VÙNG B (KHÓA CỨNG): (1) Cấm 100% gửi SĐT, Hotline, Zalo, FB, link ngoài, STK/QR chuyển khoản riêng hoặc nhắc tên sàn đối thủ. (2) Cấm gợi ý khách hủy yêu cầu hoàn tiền trên sàn để chuyển khoản riêng hoặc hứa tặng tiền/quà đổi đánh giá 5 sao. (3) Khiếu nại gay gắt, nghi tráo hàng hoặc sự cố nghiêm trọng -> gắn P0, giữ thái độ cầu thị, xin ảnh/video mở hộp ngay trong chat sàn và báo quản lý xử lý.";
+const FASHION_FIREWALL_SUMMARY =
+  "TƯỜNG LỬA CSKH THỜI TRANG & VÙNG B (KHÓA CỨNG): (1) Cấm 100% gửi SĐT, Hotline, Zalo, Facebook, link ngoài, STK/QR chuyển khoản riêng hoặc nhắc tên sàn đối thủ. (2) Cấm gợi ý khách hủy hoàn tiền để chuyển khoản riêng hoặc hứa tặng tiền/quà đổi 5 sao. (3) Tư vấn đúng mã mẫu, số đo size thực tế & tồn kho hiện có; nếu thiếu mẫu/số đo thì hỏi ngắn gọn 2 ý ngay trong khung chat sàn.";
 
 const COSMETICS_FIREWALL_SUMMARY =
   "TƯỜNG LỬA PHÁP LÝ MỸ PHẨM & VÙNG B (KHÓA CỨNG): (1) Cấm 100% gửi SĐT, Hotline, Zalo, FB, link ngoài, STK/QR chuyển khoản riêng, nhắc tên sàn đối thủ hoặc tặng tiền/quà đổi 5 sao. (2) Cấm claim y tế & cam kết tuyệt đối: đặc trị, chữa khỏi, hết sạch 100%, vĩnh viễn, trắng cấp tốc, lột tẩy, thuốc kê đơn. (3) Khách báo đỏ rát, ngứa, sưng, mụn nước hoặc mới peel/laser -> DỪNG bán hàng, khuyên tạm ngưng SP, xin ảnh + mã đơn trong chat sàn và chuyển khẩn P0 sang Zalo ngay.";
@@ -136,61 +157,64 @@ export function detectCskhBotContext(botMeta: {
       fullText.includes("cosmetics") ||
       fullText.includes("skincare") ||
       fullText.includes("dưỡng da"));
-  const industry: CskhIndustry = isTpbvsk ? "tpbvsk" : isCosmetics ? "cosmetics" : "general";
+  const industry: CskhIndustry = isTpbvsk ? "tpbvsk" : isCosmetics ? "cosmetics" : "fashion";
 
   const brandKey: CskhBotContext["brandKey"] = "generic";
-  const brandDisplayName = "Gian hàng chính hãng";
+  const brandDisplayName = "HP Fashion";
   const brandLabel = platform === "shopee" ? "Shopee CSKH" : "TikTok Shop CSKH";
   const warehouseBotMention = platform === "shopee" ? "Bộ phận Kho Vận Shopee" : "Bộ phận Kho Vận TikTok";
   const reportBotMention = platform === "shopee" ? "Bộ phận Báo Cáo Shopee" : "Bộ phận Báo Cáo TikTok";
 
-  if (industry === "general") {
+  if (industry === "fashion") {
     return {
       platform,
-      industry: "general",
+      industry,
       brandKey,
       brandDisplayName,
       brandLabel,
       headerTitle:
         platform === "shopee"
-          ? "Trung Tâm Trực Ca CSKH, Đánh Giá 5 Sao & Chống Sao Quả Tạ Shopee"
-          : "Trung Tâm Trực Ca CSKH, Đánh Giá & Kiểm Duyệt Vùng B TikTok Shop",
+          ? "Trung Tâm Trực Ca CSKH Thời Trang, Tư Vấn Size & Chống Sao Quả Tạ Shopee"
+          : "Trung Tâm Trực Ca CSKH Thời Trang, Tư Vấn Size & Kiểm Duyệt Vùng B TikTok Shop",
       headerSubtitle:
         platform === "shopee"
-          ? "Sàng lọc hội thoại P0/P1/P2, giữ phản hồi Shopee Chat 12h >= 90%, xử lý đánh giá 1–3 sao theo 3B và khóa cứng tường lửa Vùng B."
-          : "Sàng lọc hội thoại P0/P1/P2, giữ phản hồi TikTok Chat 24h >= 95%, xử lý đánh giá 1–3 sao theo 3B và khóa cứng tường lửa Vùng B.",
+          ? "Hiển thị đủ mẫu SP khách hỏi, 3–5 tin nhắn gần nhất, đối chiếu bảng size/tồn kho, giữ Chat 12h >= 90% và duyệt gửi sạch Vùng B."
+          : "Hiển thị đủ mẫu SP khách hỏi, 3–5 tin nhắn gần nhất, đối chiếu bảng size/tồn kho, giữ Chat 24h >= 95% và duyệt gửi sạch Vùng B.",
       slaWindowLabel:
         platform === "shopee"
-          ? "Phản hồi Chat 12h (không tính tin tự động)"
+          ? "Phản hồi Chat 12h Shopee (không tính tin tự động)"
           : "Phản hồi Chat 24h TikTok Shop",
       defaultSlaTargetPct: platform === "shopee" ? 90 : 95,
       platformHealthBadge:
         platform === "shopee"
           ? "Chuẩn Shopee: Chat 12h >= 90% · Shop >= 4.8⭐ · 0 Sao Quả Tạ"
           : "Chuẩn TikTok: Chat 24h >= 95% · Shop >= 4.8⭐ · NRR < 2%",
+      p0Hint: "Khiếu nại gay gắt / Lỗi sản phẩm nặng / Đòi giao dịch ngoài sàn",
+      p1Hint: "Đổi size / Nhầm màu-size / Thiếu món / Hỏi hàng về & đơn gấp",
+      searchPlaceholder: "Tìm mã mẫu, tên SP, tên khách, mã đơn, size...",
       mandatoryTpbvskDisclaimer: null,
-      screeningTitle: "3 Câu Hỏi Sàng Lọc Nhu Cầu & Chốt Đơn Nhanh (Gọn 2–3 Ý / Lượt)",
+      screeningTitle: "3 Câu Hỏi Chốt Size & Mẫu Thời Trang Nhanh (Gọn 2–3 Ý / Lượt)",
       screeningQuestions: [
-        "1. Phân loại & Quy cách: Hỏi rõ mẫu mã, màu sắc, kích cỡ (size/thông số) hoặc mục đích sử dụng khách đang tìm.",
-        "2. Thời gian & Ưu đãi: Xác nhận khu vực nhận hàng dự kiến và hướng dẫn áp mã giảm giá/freeship có sẵn trên giỏ hàng.",
-        "3. Hỗ trợ đơn hàng (nếu khiếu nại): Xin mã đơn hàng + ảnh/video mở kiện ngay tại khung chat sàn để đối chiếu xử lý nhanh.",
+        "1. Xác nhận mẫu & phân loại: Anh/Chị đang hỏi đúng mã mẫu nào, màu gì để em kiểm tra tồn kho size hiện có ạ?",
+        "2. Số đo & form mặc: Cho em xin chiều cao, cân nặng (và vòng eo/vòng 3/bắp tay với đầm, áo ôm) + mình thích mặc ôm tôn dáng hay rộng thoải mái?",
+        "3. Hỗ trợ đơn & đổi size: Nếu kiểm tra đơn/đổi trả, xin mã đơn hàng + ảnh/video mở gói ngay tại khung chat sàn để Kho đối chiếu nhanh.",
       ],
-      counselingGuideTitle: "Nguyên Tắc Trực Ca CSKH Đa Ngành & Quy Trình Hậu Mãi 3B",
+      counselingGuideTitle: "Nguyên Tắc Trực Ca CSKH Thời Trang & Quy Trình Hậu Mãi 3B",
       counselingGuideSteps: [
         {
           label: "🚨 Ca Khẩn P0",
           detail:
-            "Khách bức xúc dọa khiếu nại, nghi hàng lỗi nặng hoặc gạ giao dịch ngoài sàn -> Giữ thái độ cầu thị, tuyệt đối không cãi tay đôi, xin mã đơn trong chat sàn và báo quản lý xử lý ngay.",
+            "Khách bức xúc dọa khiếu nại, sản phẩm rách/lỗi nghiêm trọng hoặc gạ chuyển khoản ngoài sàn -> Giữ thái độ cầu thị, xin mã đơn + ảnh trong chat sàn và báo quản lý xử lý ngay.",
         },
         {
-          label: "🟠 Ca Phối Hợp Kho P1",
+          label: "👗 Ca Đổi Size & Phối Hợp Kho P1",
           detail:
-            "Giao thiếu món, nhầm màu/size, móp hỏng do vận chuyển -> Xin lỗi khách, xin video mở hộp trong chat sàn, phối hợp Kho Vận kiểm tra camera đóng gói và hướng dẫn đổi trả đúng luồng sàn.",
+            "Giao nhầm mẫu/màu/size, thiếu món, lỗi chỉ hoặc hỏi lịch về hàng size hết -> Xin video mở gói (nếu nhận hàng) hoặc hỏi Kho Vận kiểm tồn/lịch về hàng chính xác trước khi chốt.",
         },
         {
           label: "⭐ Quy Trình 3B Đánh Giá 1–3 Sao",
           detail:
-            "Bước 1: Nhắn riêng hỏi thăm & giải quyết gốc rễ vấn đề trong Chat sàn -> Bước 2: Phản hồi công khai lịch sự dưới đánh giá -> Bước 3: Ghi chú nguyên nhân để Kho/Sản phẩm khắc phục.",
+            "Bước 1: Nhắn riêng hỗ trợ đổi size/xử lý dứt điểm trong Chat sàn -> Bước 2: Phản hồi công khai lịch sự dưới đánh giá -> Bước 3: Báo Kho/Xưởng lỗi form hoặc chất liệu nếu lặp lại.",
         },
         {
           label: "🛡️ Tường Lửa Vùng B",
@@ -198,7 +222,7 @@ export function detectCskhBotContext(botMeta: {
             "Không gửi SĐT, Zalo, Facebook, link ngoài, mã QR chuyển khoản riêng hay nhắc tên sàn đối thủ trong mọi tin nhắn.",
         },
       ],
-      lockedLegalFirewallSummary: GENERAL_FIREWALL_SUMMARY,
+      lockedLegalFirewallSummary: FASHION_FIREWALL_SUMMARY,
       warehouseBotMention,
       reportBotMention,
       zaloAlertBotMention: "@Trợ Lý Báo Cáo & Cảnh Báo Zalo",
@@ -229,6 +253,9 @@ export function detectCskhBotContext(botMeta: {
         platform === "shopee"
           ? "Chuẩn Shopee: Chat 12h >= 90% · Shop >= 4.8⭐ · 0 Sao Quả Tạ"
           : "Chuẩn TikTok: Chat 24h >= 95% · Shop >= 4.8⭐ · NRR < 2%",
+      p0Hint: "Phản ứng bất lợi / Quá liều / Đòi hoàn ngoài sàn",
+      p1Hint: "Vỡ rò rỉ / Bầu & bệnh nền / Xin giấy công bố",
+      searchPlaceholder: "Tìm mã đơn, tên khách, triệu chứng...",
       mandatoryTpbvskDisclaimer: MANDATORY_TPBVSK_DISCLAIMER,
       screeningTitle: "3 Câu Hỏi Sàng Lọc Nhu Cầu & An Toàn Y Tế (Tối Đa 2–3 Ý / Lượt)",
       screeningQuestions: [
@@ -275,9 +302,18 @@ export function detectCskhBotContext(botMeta: {
     headerTitle: "Trung Tâm Trực Ca CSKH, Tư Vấn Da & Kiểm Duyệt Luật Mỹ Phẩm",
     headerSubtitle:
       "Sàng lọc kích ứng da P0/P1, tư vấn Routine Sáng–Tối khép kín, xử lý đánh giá 1–2 sao theo 3B và chặn từ cấm đặc trị + Vùng B.",
-    slaWindowLabel: "Phản hồi Chat 24h TikTok Shop",
-    defaultSlaTargetPct: 95,
-    platformHealthBadge: "Chuẩn TikTok: Chat 24h >= 95% · Shop >= 4.8⭐ · NRR < 1.5–2%",
+    slaWindowLabel:
+      platform === "shopee"
+        ? "Phản hồi Chat 12h Shopee (không tính tin tự động)"
+        : "Phản hồi Chat 24h TikTok Shop",
+    defaultSlaTargetPct: platform === "shopee" ? 90 : 95,
+    platformHealthBadge:
+      platform === "shopee"
+        ? "Chuẩn Shopee: Chat 12h >= 90% · Shop >= 4.8⭐ · 0 Sao Quả Tạ"
+        : "Chuẩn TikTok: Chat 24h >= 95% · Shop >= 4.8⭐ · NRR < 1.5–2%",
+    p0Hint: "Kích ứng / Phản ứng y tế / Đòi hoàn ngoài sàn",
+    p1Hint: "Vỡ rò rỉ / Bầu & bệnh nền / Xin giấy công bố",
+    searchPlaceholder: "Tìm mã đơn, tên khách, triệu chứng...",
     mandatoryTpbvskDisclaimer: null,
     screeningTitle: "3 Câu Hỏi Phân Loại Tình Trạng Da (Hỏi Gọn 2–3 Ý / Lượt)",
     screeningQuestions: [
@@ -596,6 +632,9 @@ const INQUIRY_COSMETICS_P0_RE = vnWordsRe(
   "dị\\s*ứng|kích\\s*ứng|đỏ\\s*rát|ngứa|sưng|mụn\\s*nước|chảy\\s*dịch|mới\\s*peel|mới\\s*laser|lăn\\s*kim",
 );
 const INQUIRY_COSMETICS_P1_RE = vnWordsRe("bầu|mang\\s*thai|cho\\s*con\\s*bú|retinol|tretinoin");
+const INQUIRY_FASHION_P1_RE = vnWordsRe(
+  "đổi\\s*size|nhầm\\s*(?:size|màu|mẫu)|sai\\s*(?:size|màu|mẫu)|lỗi\\s*may|tuột\\s*chỉ|rách|bẩn|dính\\s*bẩn|chật\\s*quá|rộng\\s*quá|giao\\s*gấp|cần\\s*gấp",
+);
 const INQUIRY_PACKAGING_P1_RE = vnWordsRe(
   "vỡ|rò\\s*rỉ|chảy|rách\\s*seal|móp|thiếu\\s*hàng|sai\\s*món|cận\\s*date|ẩm\\s*mốc",
 );
@@ -623,6 +662,8 @@ export function detectCustomerInquiryPriority(
     if (INQUIRY_COSMETICS_P1_RE.test(msg)) {
       return { priority: "P1", category: "sensitive_group_p1" };
     }
+  } else if (industry === "fashion" && INQUIRY_FASHION_P1_RE.test(msg)) {
+    return { priority: "P1", category: "packaging_damage_p1" };
   }
   if (INQUIRY_PACKAGING_P1_RE.test(msg)) {
     return { priority: "P1", category: "packaging_damage_p1" };

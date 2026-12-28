@@ -88,9 +88,9 @@ function detectContext(rawDoc, flagPlatform, flagIndustry) {
   const platform = flagPlatform === "shopee" || flagPlatform === "tiktok"
     ? flagPlatform
     : low.includes("shopee") ? "shopee" : "tiktok";
-  const industry = ["general", "cosmetics", "tpbvsk"].includes(flagIndustry)
+  const industry = ["fashion", "general", "cosmetics", "tpbvsk"].includes(flagIndustry)
     ? flagIndustry
-    : low.includes("tpbvsk") ? "tpbvsk" : low.includes("mỹ phẩm") ? "cosmetics" : "general";
+    : low.includes("tpbvsk") ? "tpbvsk" : low.includes("mỹ phẩm") ? "cosmetics" : "fashion";
   return { platform, industry };
 }
 
@@ -197,6 +197,81 @@ const { raw, state, exists } = readDoc();
 const docTitle = parseTitle(raw);
 const { platform, industry } = detectContext(raw, getFlag("platform", ""), getFlag("industry", ""));
 
+function normalizeRecentMessages(raw) {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned = raw
+    .slice(-8)
+    .map((m) => {
+      if (!m || typeof m !== "object") return null;
+      const text = String(m.text ?? m.content ?? m.msg ?? "").trim();
+      if (!text) return null;
+      const senderRaw = String(m.sender ?? m.role ?? m.from ?? "customer").toLowerCase();
+      const sender = senderRaw === "shop" || senderRaw === "seller" || senderRaw === "assistant" || senderRaw === "me" ? "shop" : "customer";
+      const kind = ["text", "product", "order", "image"].includes(m.kind) ? m.kind : undefined;
+      const time = m.time ? String(m.time).trim() : undefined;
+      return { sender, text, ...(time ? { time } : {}), ...(kind ? { kind } : {}) };
+    })
+    .filter(Boolean);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function pickStr(...vals) {
+  for (const v of vals) {
+    if (v !== undefined && v !== null) {
+      const s = String(v).trim();
+      if (s) return s;
+    }
+  }
+  return undefined;
+}
+
+function buildTicketEntry(t, idx, prev) {
+  const orderCode = String(t.orderCode || t.order_sn || prev?.orderCode || "CHƯA CÓ MÃ ĐƠN").trim().toUpperCase();
+  const customerName = String(t.customerName || t.buyer_name || prev?.customerName || "Khách hàng").trim();
+  const productCode = pickStr(t.productCode, t.product_code, t.skuCode, t.sku_code, t.item_code, prev?.productCode);
+  const productName = pickStr(t.productName, t.product_name, t.item_name, t.skuName, prev?.productName);
+  const productVariant = pickStr(t.productVariant, t.product_variant, t.variant, t.model_name, prev?.productVariant);
+  const productPrice = pickStr(t.productPrice, t.product_price, t.price, prev?.productPrice);
+  const productImage = pickStr(t.productImage, t.product_image, t.image, t.thumb, prev?.productImage);
+  const productUrl = pickStr(t.productUrl, t.product_url, t.item_url, prev?.productUrl);
+  const recentMessages = normalizeRecentMessages(t.recentMessages ?? t.recent_messages ?? t.messages) ?? prev?.recentMessages;
+  const orderSummary = pickStr(t.orderSummary, t.order_summary, prev?.orderSummary);
+  const stockSizeNote = pickStr(t.stockSizeNote, t.stock_size_note, t.stock_note, t.size_note, prev?.stockSizeNote);
+  const chatUrl = pickStr(t.chatUrl, t.chat_url, prev?.chatUrl);
+  const lastMessageAt = pickStr(t.lastMessageAt, t.last_message_at, t.time, prev?.lastMessageAt);
+  return {
+    id: String(prev?.id || t.id || `tkt-${Date.now().toString(36)}-${idx}`),
+    priority: ["P0", "P1", "P2"].includes(t.priority) ? t.priority : (prev?.priority || "P2"),
+    orderCode,
+    customerName,
+    category: String(t.category || prev?.category || "consult_p2"),
+    customerMessage: String(t.customerMessage ?? t.msg ?? prev?.customerMessage ?? ""),
+    safeDraftReply: String(t.safeDraftReply ?? t.reply ?? prev?.safeDraftReply ?? ""),
+    status: ["open", "waiting_customer", "resolved"].includes(t.status) ? t.status : (prev?.status || "open"),
+    zaloAlerted: t.zaloAlerted !== undefined ? Boolean(t.zaloAlerted) : Boolean(prev?.zaloAlerted),
+    ...(productCode ? { productCode } : {}),
+    ...(productName ? { productName } : {}),
+    ...(productVariant ? { productVariant } : {}),
+    ...(productPrice ? { productPrice } : {}),
+    ...(productImage ? { productImage } : {}),
+    ...(productUrl ? { productUrl } : {}),
+    ...(recentMessages ? { recentMessages } : {}),
+    ...(orderSummary ? { orderSummary } : {}),
+    ...(stockSizeNote ? { stockSizeNote } : {}),
+    ...(chatUrl ? { chatUrl } : {}),
+    ...(lastMessageAt ? { lastMessageAt } : {}),
+  };
+}
+
+function ticketKey(orderCode, customerName) {
+  const ord = String(orderCode || "").trim().toUpperCase();
+  const cust = String(customerName || "").trim().toLowerCase();
+  if (!ord || ord === "CHƯA CÓ MÃ ĐƠN" || ord === "CHƯA RÕ ĐƠN" || ord === "-") {
+    return `CUST::${cust}`;
+  }
+  return `${ord}::${cust}`;
+}
+
 if (!cmd || cmd === "summary" || cmd === "read") {
   const openP0 = (state.tickets || []).filter((t) => t.priority === "P0" && t.status !== "resolved").length;
   const openP1 = (state.tickets || []).filter((t) => t.priority === "P1" && t.status !== "resolved").length;
@@ -231,23 +306,14 @@ if (!cmd || cmd === "summary" || cmd === "read") {
   }
   if (Array.isArray(payload.tickets)) {
     const list = payload.replaceTickets === true ? [] : (state.tickets || []).filter((t) => !t.demo);
-    const byKey = new Map(list.map((t, i) => [`${(t.orderCode || "").toUpperCase()}::${(t.customerName || "").toLowerCase()}`, i]));
+    const byKey = new Map(list.map((t, i) => [ticketKey(t.orderCode, t.customerName), i]));
     payload.tickets.forEach((t, idx) => {
       const orderCode = String(t.orderCode || t.order_sn || "CHƯA CÓ MÃ ĐƠN").trim().toUpperCase();
       const customerName = String(t.customerName || t.buyer_name || "Khách hàng").trim();
-      const entry = {
-        id: String(t.id || `tkt-${Date.now().toString(36)}-${idx}`),
-        priority: ["P0", "P1", "P2"].includes(t.priority) ? t.priority : "P1",
-        orderCode,
-        customerName,
-        category: String(t.category || "consult_p2"),
-        customerMessage: String(t.customerMessage || t.msg || ""),
-        safeDraftReply: String(t.safeDraftReply || t.reply || ""),
-        status: ["open", "waiting_customer", "resolved"].includes(t.status) ? t.status : "open",
-        zaloAlerted: Boolean(t.zaloAlerted),
-      };
-      const k = `${orderCode}::${customerName.toLowerCase()}`;
-      if (byKey.has(k)) list[byKey.get(k)] = { ...list[byKey.get(k)], ...entry, id: list[byKey.get(k)].id };
+      const k = ticketKey(orderCode, customerName);
+      const prev = byKey.has(k) ? list[byKey.get(k)] : null;
+      const entry = buildTicketEntry(t, idx, prev);
+      if (byKey.has(k)) list[byKey.get(k)] = entry;
       else {
         byKey.set(k, list.length);
         list.push(entry);
@@ -308,17 +374,37 @@ if (!cmd || cmd === "summary" || cmd === "read") {
   const idx = list.findIndex((t) => (orderCode && (t.orderCode || "").toUpperCase() === orderCode) || (!orderCode && (t.customerName || "").toLowerCase() === customerName.toLowerCase()));
   const prev = idx >= 0 ? list[idx] : null;
   const reply = hasFlag("reply") ? getFlag("reply") : (prev?.safeDraftReply || "");
-  const entry = {
-    id: prev?.id || `tkt-${Date.now().toString(36)}`,
-    priority: ["P0", "P1", "P2"].includes(getFlag("priority", prev?.priority || "P1")) ? getFlag("priority", prev?.priority || "P1") : "P1",
-    orderCode: orderCode || prev?.orderCode || "CHƯA CÓ MÃ ĐƠN",
-    customerName: customerName || prev?.customerName || "Khách hàng trên sàn",
-    category: getFlag("category", prev?.category || "consult_p2"),
-    customerMessage: getFlag("msg", prev?.customerMessage || ""),
-    safeDraftReply: reply,
-    status: ["open", "waiting_customer", "resolved"].includes(getFlag("status", prev?.status || "open")) ? getFlag("status", prev?.status || "open") : "open",
-    zaloAlerted: hasFlag("zalo-alerted") ? getFlag("zalo-alerted") === "true" : Boolean(prev?.zaloAlerted),
-  };
+  let recentMessages;
+  if (hasFlag("messages-json")) {
+    try {
+      recentMessages = JSON.parse(getFlag("messages-json", "[]"));
+    } catch {}
+  }
+  const entry = buildTicketEntry(
+    {
+      priority: hasFlag("priority") ? getFlag("priority") : undefined,
+      orderCode: orderCode || undefined,
+      customerName: customerName || undefined,
+      category: hasFlag("category") ? getFlag("category") : undefined,
+      customerMessage: hasFlag("msg") ? getFlag("msg") : undefined,
+      safeDraftReply: hasFlag("reply") ? reply : undefined,
+      status: hasFlag("status") ? getFlag("status") : undefined,
+      zaloAlerted: hasFlag("zalo-alerted") ? getFlag("zalo-alerted") === "true" : undefined,
+      productCode: hasFlag("product-code") ? getFlag("product-code") : undefined,
+      productName: hasFlag("product-name") ? getFlag("product-name") : undefined,
+      productVariant: hasFlag("variant") ? getFlag("variant") : undefined,
+      productPrice: hasFlag("price") ? getFlag("price") : undefined,
+      productImage: hasFlag("product-image") ? getFlag("product-image") : undefined,
+      productUrl: hasFlag("product-url") ? getFlag("product-url") : undefined,
+      orderSummary: hasFlag("order-summary") ? getFlag("order-summary") : undefined,
+      stockSizeNote: hasFlag("stock-note") ? getFlag("stock-note") : undefined,
+      chatUrl: hasFlag("chat-url") ? getFlag("chat-url") : undefined,
+      lastMessageAt: hasFlag("time") ? getFlag("time") : undefined,
+      recentMessages,
+    },
+    0,
+    prev,
+  );
   if (idx >= 0) list[idx] = entry;
   else list.unshift(entry);
   state.tickets = list;

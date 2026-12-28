@@ -4,16 +4,21 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCopy,
+  Clock,
+  ExternalLink,
   Headset,
   MessageSquare,
+  Package,
   Plus,
   RefreshCw,
   RotateCcw,
+  Ruler,
   Search,
   Send,
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Shirt,
   Sparkles,
   Star,
   Trash2,
@@ -32,6 +37,7 @@ import {
   serializeCskhMemoryDoc,
   writeLocalCskhStudioState,
   type CskhBadReviewItem,
+  type CskhIndustry,
   type CskhQuickReplyTemplate,
   type CskhReviewStatus,
   type CskhShiftSlaConfig,
@@ -50,7 +56,16 @@ type TicketFilter = "all" | "p0" | "p1" | "open" | "resolved";
 const fieldCls =
   "h-9 w-full rounded-lg border border-hairline/60 bg-inset px-2.5 text-[13px] text-ink outline-none transition-colors focus:border-accent";
 
-const CATEGORY_OPTIONS: Array<{ id: CskhTicketCategory; label: string }> = [
+const FASHION_CATEGORY_OPTIONS: Array<{ id: CskhTicketCategory; label: string }> = [
+  { id: "allergy_or_medical_p0", label: "🚨 Lỗi sản phẩm nặng / Phản ánh gay gắt (P0)" },
+  { id: "off_platform_or_crisis_p0", label: "🚨 Đòi hoàn ngoài sàn / Dọa phốt (P0)" },
+  { id: "packaging_damage_p1", label: "🟠 Nhầm size / Nhầm màu / Lỗi may / Thiếu món (P1)" },
+  { id: "sensitive_group_p1", label: "🟠 Đổi size / Giao gấp / Chỉnh đơn (P1)" },
+  { id: "legal_doc_p1", label: "🟠 Hỏi chất liệu / Bảng size / Hóa đơn (P1)" },
+  { id: "consult_p2", label: "🟢 Tư vấn size / Hỏi mẫu & hàng về (P2)" },
+];
+
+const HEALTH_CATEGORY_OPTIONS: Array<{ id: CskhTicketCategory; label: string }> = [
   { id: "allergy_or_medical_p0", label: "🚨 Kích ứng da / Phản ứng sức khỏe (P0)" },
   { id: "off_platform_or_crisis_p0", label: "🚨 Đòi hoàn ngoài sàn / Dọa phốt (P0)" },
   { id: "packaging_damage_p1", label: "🟠 Vỡ / Rò rỉ / Rách seal / Sai món (P1)" },
@@ -58,6 +73,28 @@ const CATEGORY_OPTIONS: Array<{ id: CskhTicketCategory; label: string }> = [
   { id: "legal_doc_p1", label: "🟠 Xin phiếu công bố / Tem phụ (P1)" },
   { id: "consult_p2", label: "🟢 Tư vấn sản phẩm / Combo / HDSD (P2)" },
 ];
+
+function categoryOptionsFor(industry: CskhIndustry) {
+  return industry === "cosmetics" || industry === "tpbvsk"
+    ? HEALTH_CATEGORY_OPTIONS
+    : FASHION_CATEGORY_OPTIONS;
+}
+
+function safeHttpUrl(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    return new URL(trimmed).href;
+  } catch {
+    return null;
+  }
+}
+
+function hasRealOrderCode(code: string): boolean {
+  const norm = code.trim().toUpperCase();
+  return Boolean(norm && norm !== "CHƯA CÓ MÃ ĐƠN" && norm !== "CHƯA RÕ ĐƠN" && norm !== "-");
+}
 
 const TICKET_STATUS_OPTIONS: Array<{ id: CskhTicketStatus; label: string }> = [
   { id: "open", label: "Đang mở · Cần xử lý" },
@@ -143,8 +180,12 @@ export function CskhProWorkspace({
   const [newTicket, setNewTicket] = useState({
     orderCode: "",
     customerName: "",
-    priority: "P1" as CskhTicketPriority,
-    category: "packaging_damage_p1" as CskhTicketCategory,
+    priority: "P2" as CskhTicketPriority,
+    category: "consult_p2" as CskhTicketCategory,
+    productCode: "",
+    productName: "",
+    productVariant: "",
+    stockSizeNote: "",
     customerMessage: "",
     safeDraftReply: "",
   });
@@ -315,6 +356,8 @@ export function CskhProWorkspace({
   const hasDemoTickets = useMemo(() => studio.tickets.some((t) => t.demo), [studio.tickets]);
   const hasDemoReviews = useMemo(() => studio.reviews.some((r) => r.demo), [studio.reviews]);
 
+  const categoryOptions = useMemo(() => categoryOptionsFor(ctx.industry), [ctx.industry]);
+
   const filteredTickets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return studio.tickets.filter((t) => {
@@ -323,10 +366,17 @@ export function CskhProWorkspace({
       if (ticketFilter === "open" && t.status === "resolved") return false;
       if (ticketFilter === "resolved" && t.status !== "resolved") return false;
       if (!q) return true;
+      const inHistory = (t.recentMessages ?? []).some((m) => m.text.toLowerCase().includes(q));
       return (
         t.orderCode.toLowerCase().includes(q) ||
         t.customerName.toLowerCase().includes(q) ||
-        t.customerMessage.toLowerCase().includes(q)
+        t.customerMessage.toLowerCase().includes(q) ||
+        (t.productCode ?? "").toLowerCase().includes(q) ||
+        (t.productName ?? "").toLowerCase().includes(q) ||
+        (t.productVariant ?? "").toLowerCase().includes(q) ||
+        (t.orderSummary ?? "").toLowerCase().includes(q) ||
+        (t.stockSizeNote ?? "").toLowerCase().includes(q) ||
+        inHistory
       );
     });
   }, [searchQuery, studio.tickets, ticketFilter]);
@@ -362,14 +412,22 @@ export function CskhProWorkspace({
       safeDraftReply: newTicket.safeDraftReply.trim(),
       status: "open",
       zaloAlerted: false,
+      ...(newTicket.productCode.trim() ? { productCode: newTicket.productCode.trim() } : {}),
+      ...(newTicket.productName.trim() ? { productName: newTicket.productName.trim() } : {}),
+      ...(newTicket.productVariant.trim() ? { productVariant: newTicket.productVariant.trim() } : {}),
+      ...(newTicket.stockSizeNote.trim() ? { stockSizeNote: newTicket.stockSizeNote.trim() } : {}),
     };
     updateStudio((prev) => ({ ...prev, tickets: [created, ...prev.tickets] }));
     setAddingTicket(false);
     setNewTicket({
       orderCode: "",
       customerName: "",
-      priority: "P1",
-      category: "packaging_damage_p1",
+      priority: "P2",
+      category: "consult_p2",
+      productCode: "",
+      productName: "",
+      productVariant: "",
+      stockSizeNote: "",
       customerMessage: "",
       safeDraftReply: "",
     });
@@ -520,9 +578,43 @@ export function CskhProWorkspace({
         ? "bắt buộc kèm câu khuyến cáo TPBVSK khi nêu công dụng"
         : ctx.industry === "cosmetics"
           ? "cấm tuyệt đối từ đặc trị / chữa khỏi / trắng cấp tốc"
-          : "trung thực đúng thông tin sản phẩm, không cam kết phóng đại";
+          : "tư vấn đúng mã mẫu, số đo size & tồn kho thực tế, không bịa thông số";
     dispatchPromptWithFlush(
-      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM MỞ CHỤP SNAPSHOT TỪNG HỘI THOẠI]\nHãy chạy node .agents/skills/cskh-studio-sync/scripts/cskh-studio.mjs summary để đọc chuẩn SLA (${ctx.slaWindowLabel} >= ${studio.sla.slaTargetPct}%) từ ${CSKH_MEMORY_PATH}. Sau đó mở trình duyệt ${portal} đang đăng nhập của gian hàng ${ctx.brandLabel}:\n1) Gắn ngay mã JS từ cskh-studio.mjs browser-hook qua agent_browser_eval ({ world: "page" }) và gọi window.__BMB_DRAIN__("") / window.__BMB_DOM_JSON__(100) để đọc thẳng dữ liệu JSON danh sách tin nhắn chưa phản hồi, % phản hồi Chat SLA và đánh giá 1–3 sao mới nhất.\n2) Phân loại đúng ma trận P0 / P1 / P2, soạn câu trả lời Bản nháp sạch luật (${lawNote} & 0 vi phạm VÙNG B) và ghi hàng loạt 1 lần lên Bảng CSKH qua node .agents/skills/cskh-studio-sync/scripts/cskh-studio.mjs batch-json (hoặc cskh-studio.mjs upsert-ticket / upsert-review / set-sla).\n3) Nếu phát hiện ca P0 khẩn cấp hoặc đòi giao dịch ngoài sàn, bắn ngay cảnh báo sang ${ctx.zaloAlertBotMention}.`,
+      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN & ĐẦY ĐỦ BỐI CẢNH SELLER CENTER]\nHãy chạy node .agents/skills/cskh-studio-sync/scripts/cskh-studio.mjs summary để đọc chuẩn SLA (${ctx.slaWindowLabel} >= ${studio.sla.slaTargetPct}%) từ ${CSKH_MEMORY_PATH}. Sau đó mở ${portal} bằng agent_browser_open({ url, noSnapshot: true }) rồi dùng agent_browser_json({ source: "network", action: "list" / "read" / "save" }) (KHÔNG chụp snapshot lặp lại từng hội thoại):\n1) Với MỖI hội thoại chưa trả lời, bắt buộc bóc ĐẦY ĐỦ bối cảnh như trên Seller Center gồm:\n   - productCode (mã mẫu/SKU như VD901, HP74...), productName (tên sản phẩm khách đang bấm hỏi), productVariant (màu/size đang xem), productPrice (giá bán), productImage (ảnh thumbnail), productUrl (link SP)\n   - recentMessages: 3–5 tin nhắn gần nhất giữa khách và shop ({ sender: "customer"|"shop", text, time, kind })\n   - orderCode & orderSummary (sản phẩm trong đơn + trạng thái giao hàng nếu có)\n   - stockSizeNote (đối chiếu nhanh tồn kho theo màu/size & thông số bảng size mẫu đó để nhân sự dễ duyệt)\n   - chatUrl (link mở trực tiếp hội thoại đó trên Seller Center) & lastMessageAt\n2) Phân loại đúng P0 / P1 / P2, soạn safeDraftReply sạch luật (${lawNote} & 0 vi phạm VÙNG B) và đẩy toàn bộ lên bảng trong 1 lệnh node .agents/skills/cskh-studio-sync/scripts/cskh-studio.mjs batch-json.\n3) Nếu phát hiện ca P0 khẩn cấp hoặc đòi giao dịch ngoài sàn, bắn ngay cảnh báo sang ${ctx.zaloAlertBotMention}.`,
+    );
+  };
+
+  const handleFetchTicketDetailFromSeller = (tkt: CskhTicketItem) => {
+    const portal = ctx.platform === "shopee" ? "Shopee Seller Chat" : "TikTok Shop Seller Chat";
+    dispatchPromptWithFlush(
+      `Hãy mở ${portal} (ưu tiên noSnapshot: true + agent_browser_json) tìm đúng hội thoại của khách "${tkt.customerName}"${hasRealOrderCode(tkt.orderCode) ? ` (đơn ${tkt.orderCode})` : ""}, đọc thẻ sản phẩm khách đang hỏi, 3–5 tin nhắn gần nhất, trạng thái đơn hàng và đối chiếu tồn kho/bảng size mẫu đó. Sau đó cập nhật lại đầy đủ productCode, productName, productVariant, productPrice, productImage, productUrl, recentMessages, orderSummary, stockSizeNote, chatUrl và câu trả lời nháp chuẩn xác vào ca này qua cskh-studio.mjs batch-json.`,
+    );
+  };
+
+  const handleApproveAndSendReply = (tkt: CskhTicketItem) => {
+    const reply = tkt.safeDraftReply.trim();
+    if (!reply) {
+      flashToast("Chưa có nội dung bản nháp để duyệt gửi.");
+      return;
+    }
+    const check = scanCskhMessageGuardrails(reply, ctx);
+    if (!check.canSendSafely) {
+      setView("guardrail");
+      setCheckerDraft(reply);
+      flashToast("Câu trả lời đang có cảnh báo Vùng B / Luật ngành — vui lòng sửa sạch trước khi duyệt gửi!");
+      return;
+    }
+    const portal = ctx.platform === "shopee" ? "Shopee Seller Chat" : "TikTok Shop Seller Chat";
+    const prodHint = [tkt.productCode, tkt.productName, tkt.productVariant].filter(Boolean).join(" · ");
+    const nextState: CskhStudioState = {
+      ...studio,
+      tickets: studio.tickets.map((t) =>
+        t.id === tkt.id ? { ...t, status: "resolved", demo: undefined } : t,
+      ),
+    };
+    dispatchPromptWithFlush(
+      `[ĐÃ DUYỆT BẢN NHÁP — GỬI TRỰC TIẾP TRÊN ${portal.toUpperCase()}]\nHãy mở đúng hộp thoại của khách "${tkt.customerName}"${tkt.chatUrl ? ` (${tkt.chatUrl})` : ""}${prodHint ? ` [Mẫu: ${prodHint}]` : ""} trên ${portal}, gửi NGUYÊN VĂN câu trả lời đã được nhân sự duyệt dưới đây (không tự ý đổi ý nghĩa, giữ sạch Vùng B), rồi cập nhật trạng thái ca thành resolved trong ${CSKH_MEMORY_PATH}:\n\n"${reply}"`,
+      nextState,
     );
   };
 
@@ -533,21 +625,35 @@ export function CskhProWorkspace({
         t.id === tkt.id ? { ...t, zaloAlerted: true, demo: undefined } : t,
       ),
     };
+    const prodLine = [tkt.productCode, tkt.productName, tkt.productVariant].filter(Boolean).join(" · ");
     dispatchPromptWithFlush(
-      `[KHẨN CẤP P0 — CSKH ${ctx.brandLabel}] Hãy dùng coordinate_bots bắn ngay chuông cảnh báo P0 về điện thoại chủ shop qua ${ctx.zaloAlertBotMention}:\n- Khách hàng: ${tkt.customerName} · Mã đơn: ${tkt.orderCode}\n- Phân loại: ${CATEGORY_OPTIONS.find((c) => c.id === tkt.category)?.label ?? tkt.category}\n- Tin nhắn khách báo: "${tkt.customerMessage}"\n- Yêu cầu nhân sự trực vào hộp thư sàn tiếp quản trong 15 phút.`,
+      `[KHẨN CẤP P0 — CSKH ${ctx.brandLabel}] Hãy dùng coordinate_bots bắn ngay chuông cảnh báo P0 về điện thoại chủ shop qua ${ctx.zaloAlertBotMention}:\n- Khách hàng: ${tkt.customerName} · Mã đơn: ${tkt.orderCode}${prodLine ? `\n- Mẫu SP: ${prodLine}` : ""}\n- Phân loại: ${categoryOptions.find((c) => c.id === tkt.category)?.label ?? tkt.category}\n- Tin nhắn khách báo: "${tkt.customerMessage}"\n- Yêu cầu nhân sự trực vào hộp thư sàn tiếp quản trong 15 phút.`,
       nextState,
     );
   };
 
   const handleAskWarehouseForTicket = (tkt: CskhTicketItem) => {
+    const prodLine = [tkt.productCode, tkt.productName, tkt.productVariant].filter(Boolean).join(" · ");
+    const askDetail =
+      ctx.industry === "cosmetics" || ctx.industry === "tpbvsk"
+        ? `Mã lô xuất FEFO, hạn sử dụng và mã video đóng gói 5 bước của đơn ${tkt.orderCode}`
+        : `Tồn kho thực tế theo màu/size${prodLine ? ` của mẫu ${prodLine}` : ""}, lịch hàng về (nếu hết size) và đối chiếu camera đóng gói (nếu là đơn ${tkt.orderCode})`;
     dispatchPromptWithFlush(
-      `Hãy dùng coordinate_bots (consult: true) phối hợp ngay với đồng đội ${ctx.warehouseBotMention} cùng phòng để kiểm tra cho đơn hàng ${tkt.orderCode} (khách ${tkt.customerName}):\n- Phản ánh của khách: "${tkt.customerMessage}"\n- Cần Kho Vận đối chiếu: Mã lô xuất FEFO, hạn sử dụng và mã video đóng gói 5 bước của đơn ${tkt.orderCode} để CSKH phản hồi chuẩn xác cho khách ngay trong chat sàn.`,
+      `Hãy dùng coordinate_bots (consult: true) phối hợp ngay với đồng đội ${ctx.warehouseBotMention} cùng phòng để kiểm tra cho khách ${tkt.customerName} (Đơn: ${tkt.orderCode}${prodLine ? ` · Mẫu: ${prodLine}` : ""}):\n- Khách nhắn: "${tkt.customerMessage}"\n- Cần Kho Vận đối chiếu: ${askDetail} để CSKH phản hồi chuẩn xác cho khách ngay trong chat sàn.`,
     );
   };
 
   const handleAiDraftTicketReply = (tkt: CskhTicketItem) => {
+    const prodLine = [tkt.productCode, tkt.productName, tkt.productVariant, tkt.productPrice]
+      .filter(Boolean)
+      .join(" · ");
+    const historyBlock = (tkt.recentMessages ?? []).length
+      ? `\n- Ngữ cảnh hội thoại gần nhất:\n${(tkt.recentMessages ?? [])
+          .map((m) => `  ${m.sender === "shop" ? "Shop" : "Khách"}: ${m.text}`)
+          .join("\n")}`
+      : "";
     dispatchPromptWithFlush(
-      `Dựa trên quy chuẩn CSKH của gian hàng ${ctx.brandLabel}, hãy soạn câu trả lời Bản nháp an toàn tuyệt đối (0 vi phạm VÙNG B${ctx.industry === "tpbvsk" ? ", đủ khuyến cáo TPBVSK" : ctx.industry === "cosmetics" ? ", đúng quy định Mỹ phẩm" : ""}) cho ca [${tkt.priority}] của khách ${tkt.customerName} (Đơn: ${tkt.orderCode}):\n- Khách nhắn: "${tkt.customerMessage}"\nSau khi kiểm tra an toàn, hãy cập nhật bản nháp vào ca này trong ${CSKH_MEMORY_PATH}.`,
+      `Dựa trên quy chuẩn CSKH Thời trang của gian hàng ${ctx.brandLabel}, hãy soạn câu trả lời Bản nháp an toàn tuyệt đối (0 vi phạm VÙNG B${ctx.industry === "tpbvsk" ? ", đủ khuyến cáo TPBVSK" : ctx.industry === "cosmetics" ? ", đúng quy định Mỹ phẩm" : ", đúng mã mẫu & số đo size"}) cho ca [${tkt.priority}] của khách ${tkt.customerName} (Đơn: ${tkt.orderCode}):${prodLine ? `\n- Mẫu SP khách hỏi: ${prodLine}` : ""}${tkt.stockSizeNote ? `\n- Tồn kho / Bảng size: ${tkt.stockSizeNote}` : ""}${historyBlock}\n- Tin nhắn mới nhất của khách: "${tkt.customerMessage}"\nSau khi kiểm tra an toàn, hãy cập nhật bản nháp vào ca này trong ${CSKH_MEMORY_PATH}.`,
     );
   };
 
@@ -695,13 +801,13 @@ export function CskhProWorkspace({
                 <KpiCard
                   label="Ca khẩn cấp P0 đang mở"
                   value={`${openP0Tickets.length} ca`}
-                  hint="Kích ứng / Phản ứng y tế / Đòi hoàn ngoài sàn"
+                  hint={ctx.p0Hint}
                   tone={openP0Tickets.length > 0 ? "danger" : "ink"}
                 />
                 <KpiCard
                   label="Ca ưu tiên P1 chờ phối hợp"
                   value={`${openP1Tickets.length} ca`}
-                  hint="Vỡ rò rỉ / Bầu & bệnh nền / Xin giấy công bố"
+                  hint={ctx.p1Hint}
                   tone={openP1Tickets.length > 0 ? "warning" : "ink"}
                 />
                 <KpiCard
@@ -814,10 +920,10 @@ export function CskhProWorkspace({
 
                   <input
                     type="search"
-                    placeholder="Tìm mã đơn, tên khách, triệu chứng..."
+                    placeholder={ctx.searchPlaceholder}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="h-8 w-full max-w-[280px] rounded-lg border border-hairline/50 bg-inset px-2.5 text-[12px] text-ink outline-none focus:border-accent"
+                    className="h-8 w-full max-w-[300px] rounded-lg border border-hairline/50 bg-inset px-2.5 text-[12px] text-ink outline-none focus:border-accent"
                   />
                 </div>
 
@@ -845,9 +951,9 @@ export function CskhProWorkspace({
                       }
                       className={fieldCls}
                     >
-                      <option value="P0">P0 · Khẩn cấp (Kích ứng / Y tế / Khủng hoảng)</option>
-                      <option value="P1">P1 · Ưu tiên (Vỡ rỉ / Bầu & Bệnh nền / Giấy tờ)</option>
-                      <option value="P2">P2 · Tư vấn thường</option>
+                      <option value="P0">P0 · Khẩn cấp ({ctx.p0Hint})</option>
+                      <option value="P1">P1 · Ưu tiên ({ctx.p1Hint})</option>
+                      <option value="P2">P2 · Tư vấn mẫu / size</option>
                     </select>
                     <select
                       aria-label="Nhóm tình huống"
@@ -857,12 +963,40 @@ export function CskhProWorkspace({
                       }
                       className={fieldCls}
                     >
-                      {CATEGORY_OPTIONS.map((c) => (
+                      {categoryOptions.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.label}
                         </option>
                       ))}
                     </select>
+                    <input
+                      type="text"
+                      placeholder="Mã mẫu / SKU (vd: VD901, HP74)"
+                      value={newTicket.productCode}
+                      onChange={(e) => setNewTicket({ ...newTicket, productCode: e.target.value })}
+                      className={fieldCls}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Tên sản phẩm khách đang hỏi"
+                      value={newTicket.productName}
+                      onChange={(e) => setNewTicket({ ...newTicket, productName: e.target.value })}
+                      className={fieldCls}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Phân loại màu / size (vd: Trắng · 2XL)"
+                      value={newTicket.productVariant}
+                      onChange={(e) => setNewTicket({ ...newTicket, productVariant: e.target.value })}
+                      className={fieldCls}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Tồn kho / Ghi chú bảng size (nếu có)"
+                      value={newTicket.stockSizeNote}
+                      onChange={(e) => setNewTicket({ ...newTicket, stockSizeNote: e.target.value })}
+                      className={fieldCls}
+                    />
                     <input
                       type="text"
                       placeholder="Dán tin nhắn khách gửi (tự động nhận diện cờ P0 / P1)..."
@@ -905,6 +1039,13 @@ export function CskhProWorkspace({
                   ) : (
                     filteredTickets.map((tkt) => {
                       const replyScan = scanCskhMessageGuardrails(tkt.safeDraftReply, ctx);
+                      const productImgUrl = safeHttpUrl(tkt.productImage);
+                      const productLinkUrl = safeHttpUrl(tkt.productUrl);
+                      const sellerChatUrl = safeHttpUrl(tkt.chatUrl);
+                      const hasProductContext = Boolean(
+                        tkt.productCode || tkt.productName || tkt.productVariant || tkt.productPrice || productImgUrl,
+                      );
+                      const historyMessages = tkt.recentMessages ?? [];
                       return (
                         <div
                           key={tkt.id}
@@ -932,11 +1073,23 @@ export function CskhProWorkspace({
                               <span className="text-[13px] font-semibold text-ink">
                                 {tkt.customerName}
                               </span>
-                              <span className="rounded-md border border-hairline/50 bg-card px-2 py-0.5 font-mono text-[11.5px] text-ink-secondary">
-                                {tkt.orderCode}
-                              </span>
+                              {hasRealOrderCode(tkt.orderCode) ? (
+                                <span className="rounded-md border border-hairline/50 bg-card px-2 py-0.5 font-mono text-[11.5px] text-ink-secondary">
+                                  Đơn #{tkt.orderCode}
+                                </span>
+                              ) : (
+                                <span className="rounded-md border border-hairline/40 bg-inset px-2 py-0.5 text-[11px] text-ink-tertiary">
+                                  Hỏi trước khi mua
+                                </span>
+                              )}
+                              {tkt.lastMessageAt && (
+                                <span className="inline-flex items-center gap-1 text-[11px] text-ink-tertiary">
+                                  <Clock size={11} />
+                                  {tkt.lastMessageAt}
+                                </span>
+                              )}
                               <span className="text-[11.5px] text-ink-tertiary">
-                                {CATEGORY_OPTIONS.find((c) => c.id === tkt.category)?.label}
+                                {categoryOptions.find((c) => c.id === tkt.category)?.label}
                               </span>
                               {tkt.demo && (
                                 <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] text-ink-tertiary">
@@ -946,6 +1099,17 @@ export function CskhProWorkspace({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
+                              {sellerChatUrl && (
+                                <a
+                                  href={sellerChatUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-hairline/50 bg-card px-2 text-[11.5px] font-medium text-accent-text hover:bg-raised"
+                                >
+                                  <ExternalLink size={11} />
+                                  Mở chat Seller
+                                </a>
+                              )}
                               <select
                                 aria-label={`Trạng thái ca ${tkt.customerName}`}
                                 value={tkt.status}
@@ -973,10 +1137,129 @@ export function CskhProWorkspace({
                             </div>
                           </div>
 
-                          <div className="rounded-lg border border-hairline/40 bg-card/70 px-3 py-2 text-[12.5px] text-ink">
-                            <span className="font-semibold text-ink-secondary">Khách nhắn: </span>
-                            {tkt.customerMessage}
-                          </div>
+                          {hasProductContext ? (
+                            <div className="flex items-center gap-3 rounded-lg border border-hairline/50 bg-card px-3 py-2">
+                              {productImgUrl ? (
+                                <img
+                                  src={productImgUrl}
+                                  alt={tkt.productName || tkt.productCode || "Sản phẩm"}
+                                  className="size-11 shrink-0 rounded-md border border-hairline/40 object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="flex size-11 shrink-0 items-center justify-center rounded-md border border-hairline/40 bg-inset text-ink-tertiary">
+                                  <Shirt size={18} />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {tkt.productCode && (
+                                    <span className="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent-text">
+                                      {tkt.productCode}
+                                    </span>
+                                  )}
+                                  <span className="truncate text-[12.5px] font-semibold text-ink">
+                                    {tkt.productName || "Sản phẩm khách đang hỏi"}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-secondary">
+                                  {tkt.productVariant && <span>Phân loại: <strong>{tkt.productVariant}</strong></span>}
+                                  {tkt.productPrice && (
+                                    <span className="font-mono font-semibold text-success">
+                                      {tkt.productPrice}
+                                    </span>
+                                  )}
+                                  {productLinkUrl && (
+                                    <a
+                                      href={productLinkUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-0.5 text-accent-text hover:underline"
+                                    >
+                                      Xem SP <ExternalLink size={10} />
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-1.5 text-[11.5px] text-warning">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Shirt size={12} />
+                                Chưa có thẻ mẫu SP đính kèm — cần kéo chi tiết sản phẩm & lịch sử chat từ Seller để duyệt chính xác.
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleFetchTicketDetailFromSeller(tkt)}
+                                className="inline-flex h-6 items-center gap-1 rounded-full border border-warning/50 bg-card px-2.5 text-[11px] font-semibold text-ink hover:bg-raised"
+                              >
+                                <Search size={10} />
+                                Lấy chi tiết mẫu từ Seller
+                              </button>
+                            </div>
+                          )}
+
+                          {(tkt.orderSummary || tkt.stockSizeNote) && (
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-hairline/40 bg-card/60 px-3 py-1.5 text-[11.5px] text-ink-secondary">
+                              {tkt.orderSummary && (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Package size={12} className="shrink-0 text-ink-tertiary" />
+                                  <span>
+                                    <strong>Đơn hàng:</strong> {tkt.orderSummary}
+                                  </span>
+                                </span>
+                              )}
+                              {tkt.stockSizeNote && (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Ruler size={12} className="shrink-0 text-accent-text" />
+                                  <span>
+                                    <strong>Size & Tồn kho:</strong> {tkt.stockSizeNote}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {historyMessages.length > 0 ? (
+                            <div className="rounded-lg border border-hairline/40 bg-card/70 p-2.5 space-y-1.5">
+                              <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-tertiary">
+                                Ngữ cảnh hội thoại gần nhất ({historyMessages.length} tin)
+                              </div>
+                              <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                                {historyMessages.map((msg, idx) => (
+                                  <div
+                                    key={`${tkt.id}-m-${idx}`}
+                                    className={cn(
+                                      "flex flex-col rounded-lg px-2.5 py-1.5 text-[12px] leading-relaxed",
+                                      msg.sender === "shop"
+                                        ? "ml-6 border border-accent/25 bg-accent/10 text-ink"
+                                        : "mr-6 border border-hairline/40 bg-inset/80 text-ink",
+                                    )}
+                                  >
+                                    <div className="flex items-center justify-between gap-2 text-[10.5px] text-ink-tertiary">
+                                      <span className="font-semibold">
+                                        {msg.sender === "shop" ? "Shop đã nhắn" : tkt.customerName}
+                                        {msg.kind === "product"
+                                          ? " · [Thẻ SP]"
+                                          : msg.kind === "order"
+                                            ? " · [Đơn hàng]"
+                                            : msg.kind === "image"
+                                              ? " · [Ảnh]"
+                                              : ""}
+                                      </span>
+                                      {msg.time && <span>{msg.time}</span>}
+                                    </div>
+                                    <div className="whitespace-pre-wrap">{msg.text}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="rounded-lg border border-hairline/40 bg-card/70 px-3 py-2 text-[12.5px] text-ink">
+                              <span className="font-semibold text-ink-secondary">Khách nhắn: </span>
+                              {tkt.customerMessage}
+                            </div>
+                          )}
 
                           <div className="space-y-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
@@ -1045,7 +1328,7 @@ export function CskhProWorkspace({
                                 className="inline-flex h-7 items-center gap-1 rounded-full border border-accent/40 bg-accent/15 px-2.5 text-[11.5px] font-semibold text-accent-text hover:bg-accent/25"
                               >
                                 <Sparkles size={11} />
-                                AI soạn câu trả lời
+                                AI soạn lại
                               </button>
                             </div>
 
@@ -1064,10 +1347,18 @@ export function CskhProWorkspace({
                               <button
                                 type="button"
                                 onClick={() => void handleCopySafeText(tkt.safeDraftReply)}
-                                className="inline-flex h-7 items-center gap-1 rounded-full bg-success px-3 text-[11.5px] font-semibold text-success-ink hover:opacity-90"
+                                className="inline-flex h-7 items-center gap-1 rounded-full border border-success/50 bg-success/15 px-3 text-[11.5px] font-semibold text-success hover:bg-success/25"
                               >
                                 <ClipboardCopy size={11} />
-                                Copy trả lời sạch luật
+                                Copy sạch luật
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleApproveAndSendReply(tkt)}
+                                className="inline-flex h-7 items-center gap-1 rounded-full bg-success px-3 text-[11.5px] font-semibold text-success-ink hover:opacity-90"
+                              >
+                                <Send size={11} />
+                                Duyệt & Giao AI gửi
                               </button>
                             </div>
                           </div>
