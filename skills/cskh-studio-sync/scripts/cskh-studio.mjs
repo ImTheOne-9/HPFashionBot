@@ -225,20 +225,39 @@ function pickStr(...vals) {
   return undefined;
 }
 
+function normalizeTicketStatus(raw, fallback = "open") {
+  const s = String(raw ?? "").trim().toLowerCase();
+  if (!s) return fallback;
+  if (["resolved", "replied", "closed", "done", "not_in_current_queue", "archived"].includes(s)) return "resolved";
+  if (["waiting_customer", "monitoring", "pending_customer"].includes(s)) return "waiting_customer";
+  return "open";
+}
+
+function formatPriceStr(raw) {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    return `${Math.round(raw).toLocaleString("vi-VN")}đ`;
+  }
+  const s = String(raw).trim();
+  if (!s) return undefined;
+  if (/^\d{4,}$/.test(s)) return `${Number(s).toLocaleString("vi-VN")}đ`;
+  return s;
+}
+
 function buildTicketEntry(t, idx, prev) {
   const orderCode = String(t.orderCode || t.order_sn || prev?.orderCode || "CHƯA CÓ MÃ ĐƠN").trim().toUpperCase();
   const customerName = String(t.customerName || t.buyer_name || prev?.customerName || "Khách hàng").trim();
   const productCode = pickStr(t.productCode, t.product_code, t.skuCode, t.sku_code, t.item_code, prev?.productCode);
   const productName = pickStr(t.productName, t.product_name, t.item_name, t.skuName, prev?.productName);
   const productVariant = pickStr(t.productVariant, t.product_variant, t.variant, t.model_name, prev?.productVariant);
-  const productPrice = pickStr(t.productPrice, t.product_price, t.price, prev?.productPrice);
+  const productPrice = formatPriceStr(t.productPrice ?? t.product_price ?? t.price) ?? prev?.productPrice;
   const productImage = pickStr(t.productImage, t.product_image, t.image, t.thumb, prev?.productImage);
   const productUrl = pickStr(t.productUrl, t.product_url, t.item_url, prev?.productUrl);
   const recentMessages = normalizeRecentMessages(t.recentMessages ?? t.recent_messages ?? t.messages) ?? prev?.recentMessages;
   const orderSummary = pickStr(t.orderSummary, t.order_summary, prev?.orderSummary);
   const stockSizeNote = pickStr(t.stockSizeNote, t.stock_size_note, t.stock_note, t.size_note, prev?.stockSizeNote);
   const chatUrl = pickStr(t.chatUrl, t.chat_url, prev?.chatUrl);
-  const lastMessageAt = pickStr(t.lastMessageAt, t.last_message_at, t.time, prev?.lastMessageAt);
+  const lastMessageAt = pickStr(t.lastMessageAt, t.last_message_at, t.receivedAt, t.time, prev?.lastMessageAt);
   return {
     id: String(prev?.id || t.id || `tkt-${Date.now().toString(36)}-${idx}`),
     priority: ["P0", "P1", "P2"].includes(t.priority) ? t.priority : (prev?.priority || "P2"),
@@ -247,7 +266,7 @@ function buildTicketEntry(t, idx, prev) {
     category: String(t.category || prev?.category || "consult_p2"),
     customerMessage: String(t.customerMessage ?? t.msg ?? prev?.customerMessage ?? ""),
     safeDraftReply: String(t.safeDraftReply ?? t.reply ?? prev?.safeDraftReply ?? ""),
-    status: ["open", "waiting_customer", "resolved"].includes(t.status) ? t.status : (prev?.status || "open"),
+    status: normalizeTicketStatus(t.status, prev?.status || "open"),
     zaloAlerted: t.zaloAlerted !== undefined ? Boolean(t.zaloAlerted) : Boolean(prev?.zaloAlerted),
     ...(productCode ? { productCode } : {}),
     ...(productName ? { productName } : {}),

@@ -4,10 +4,12 @@ import {
   createDefaultCskhStudioState,
   detectCskhBotContext,
   detectCustomerInquiryPriority,
+  formatTicketTimestamp,
   MANDATORY_TPBVSK_DISCLAIMER,
   parseCskhMemoryDoc,
   scanCskhMessageGuardrails,
   serializeCskhMemoryDoc,
+  sortTicketsForDisplay,
 } from "./cskh-engine";
 
 describe("cskh-engine", () => {
@@ -176,17 +178,26 @@ describe("cskh-engine", () => {
       "```json",
       JSON.stringify({
         version: 1,
-        sla: { currentChatResponsePct: 99 },
-        tickets: [{ id: "legacy-1", customerName: "khach_cu", receivedAt: "08:20" }],
+        sla: { currentChatResponsePct: null, lastKnownChatResponsePct: 99.71, lastKnownChatResponseDate: "2026-12-19" },
+        tickets: [
+          { id: "legacy-1", customerName: "khach_cu", status: "not_in_current_queue", receivedAt: "2026-12-18T23:16:00+07:00" },
+          { id: "legacy-2", customerName: "khach_replied", status: "replied", receivedAt: "2026-12-19T17:09:00+07:00" },
+          { id: "new-1", customerName: "_baoz.hanie_", status: "open", productCode: "HP50", productPrice: 119000, receivedAt: "2026-12-28T08:44:00+07:00" },
+        ],
         reviews: [{ id: "rev-1" }],
         quickReplies: [],
       }),
       "```",
     ].join("\n");
     const parsedLegacy = parseCskhMemoryDoc(legacyMd, meta);
+    expect(parsedLegacy?.sla.currentChatResponsePct).toBeNull();
     expect(parsedLegacy?.tickets[0]?.orderCode).toBe("");
-    expect(parsedLegacy?.tickets[0]?.safeDraftReply).toBe("");
-    expect(parsedLegacy?.tickets[0]?.lastMessageAt).toBe("08:20");
+    expect(parsedLegacy?.tickets[0]?.status).toBe("resolved");
+    expect(parsedLegacy?.tickets[1]?.status).toBe("resolved");
+    expect(parsedLegacy?.tickets[2]?.productPrice).toBe("119.000đ");
+    expect(formatTicketTimestamp(parsedLegacy?.tickets[2]?.lastMessageAt)).toBe("08:44 · 28/12");
+    const sorted = sortTicketsForDisplay(parsedLegacy?.tickets ?? []);
+    expect(sorted[0]?.customerName).toBe("_baoz.hanie_");
     expect(parsedLegacy?.reviews[0]?.orderCode).toBe("");
   });
 });

@@ -31,10 +31,12 @@ import {
   CSKH_MEMORY_PATH,
   detectCskhBotContext,
   detectCustomerInquiryPriority,
+  formatTicketTimestamp,
   parseCskhMemoryDoc,
   readLocalCskhStudioState,
   scanCskhMessageGuardrails,
   serializeCskhMemoryDoc,
+  sortTicketsForDisplay,
   writeLocalCskhStudioState,
   type CskhBadReviewItem,
   type CskhIndustry,
@@ -170,7 +172,7 @@ export function CskhProWorkspace({
   const [studio, setStudio] = useState<CskhStudioState>(() =>
     readLocalCskhStudioState(bot.id, botMeta),
   );
-  const [ticketFilter, setTicketFilter] = useState<TicketFilter>("all");
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter>("open");
   const [searchQuery, setSearchQuery] = useState("");
   const [checkerDraft, setCheckerDraft] = useState("");
   const [addingTicket, setAddingTicket] = useState(false);
@@ -317,7 +319,7 @@ export function CskhProWorkspace({
 
   useEffect(() => {
     setStudio(readLocalCskhStudioState(bot.id, botMeta));
-    setTicketFilter("all");
+    setTicketFilter("open");
     setSearchQuery("");
     setCheckerDraft("");
     void fetchFromServerMemory(false);
@@ -358,11 +360,28 @@ export function CskhProWorkspace({
 
   const categoryOptions = useMemo(() => categoryOptionsFor(ctx.industry), [ctx.industry]);
 
+  const openTicketsCount = useMemo(
+    () => studio.tickets.filter((t) => t.status !== "resolved").length,
+    [studio.tickets],
+  );
+  const resolvedTicketsCount = useMemo(
+    () => studio.tickets.filter((t) => t.status === "resolved").length,
+    [studio.tickets],
+  );
+  const effectiveChatPct =
+    studio.sla.currentChatResponsePct ?? studio.sla.lastKnownChatResponsePct ?? null;
+  const effectiveSlaTarget =
+    ctx.platform === "shopee" && studio.sla.slaTargetPct === 95
+      ? ctx.defaultSlaTargetPct
+      : studio.sla.slaTargetPct;
+  const slaBelowTarget =
+    effectiveChatPct !== null && effectiveChatPct < effectiveSlaTarget;
+
   const filteredTickets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return studio.tickets.filter((t) => {
-      if (ticketFilter === "p0" && t.priority !== "P0") return false;
-      if (ticketFilter === "p1" && t.priority !== "P1") return false;
+    const matched = studio.tickets.filter((t) => {
+      if (ticketFilter === "p0" && (t.priority !== "P0" || t.status === "resolved")) return false;
+      if (ticketFilter === "p1" && (t.priority !== "P1" || t.status === "resolved")) return false;
       if (ticketFilter === "open" && t.status === "resolved") return false;
       if (ticketFilter === "resolved" && t.status !== "resolved") return false;
       if (!q) return true;
@@ -379,6 +398,7 @@ export function CskhProWorkspace({
         inHistory
       );
     });
+    return sortTicketsForDisplay(matched);
   }, [searchQuery, studio.tickets, ticketFilter]);
 
   const liveScan = useMemo(
@@ -792,10 +812,14 @@ export function CskhProWorkspace({
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <KpiCard
                   label={ctx.slaWindowLabel}
-                  value={`${studio.sla.currentChatResponsePct}%`}
-                  hint={`Chuẩn sàn >= ${studio.sla.slaTargetPct}% · Đánh giá: ${studio.sla.shopRating !== null ? `${studio.sla.shopRating}⭐` : "—"}`}
+                  value={effectiveChatPct !== null ? `${effectiveChatPct}%` : "Chưa đo"}
+                  hint={
+                    studio.sla.currentChatResponsePct === null && studio.sla.lastKnownChatResponseDate
+                      ? `Đo gần nhất ${studio.sla.lastKnownChatResponseDate} · Chuẩn >= ${effectiveSlaTarget}% · Shop: ${studio.sla.shopRating !== null ? `${studio.sla.shopRating}⭐` : "—"}`
+                      : `Chuẩn sàn >= ${effectiveSlaTarget}% · Đánh giá: ${studio.sla.shopRating !== null ? `${studio.sla.shopRating}⭐` : "—"}`
+                  }
                   tone={
-                    studio.sla.currentChatResponsePct < studio.sla.slaTargetPct ? "danger" : "success"
+                    effectiveChatPct === null ? "ink" : slaBelowTarget ? "danger" : "success"
                   }
                 />
                 <KpiCard
@@ -818,8 +842,7 @@ export function CskhProWorkspace({
                 />
               </div>
 
-              {(openP0Tickets.length > 0 ||
-                studio.sla.currentChatResponsePct < studio.sla.slaTargetPct) && (
+              {(openP0Tickets.length > 0 || slaBelowTarget) && (
                 <div
                   role="alert"
                   className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/50 bg-danger/10 px-3.5 py-2.5 text-[12px] text-danger"
@@ -832,10 +855,10 @@ export function CskhProWorkspace({
                         <strong>Bắn Zalo khẩn</strong> để nhân sự chuyên môn tiếp quản trong 15 phút.{" "}
                       </span>
                     )}
-                    {studio.sla.currentChatResponsePct < studio.sla.slaTargetPct && (
+                    {slaBelowTarget && (
                       <span>
                         <strong>Cảnh báo tụt SLA phản hồi Chat:</strong> Hiện ở mức{" "}
-                        {studio.sla.currentChatResponsePct}% (thấp hơn chuẩn {studio.sla.slaTargetPct}%).
+                        {effectiveChatPct}% (thấp hơn chuẩn {effectiveSlaTarget}%).
                       </span>
                     )}
                   </div>
@@ -895,11 +918,11 @@ export function CskhProWorkspace({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
-                        { id: "all", label: `Tất cả (${studio.tickets.length})` },
+                        { id: "open", label: `Đang mở (${openTicketsCount})` },
                         { id: "p0", label: `🚨 Khẩn P0 (${openP0Tickets.length})` },
                         { id: "p1", label: `🟠 Ưu tiên P1 (${openP1Tickets.length})` },
-                        { id: "open", label: "Đang mở" },
-                        { id: "resolved", label: "Đã đóng" },
+                        { id: "resolved", label: `Đã đóng (${resolvedTicketsCount})` },
+                        { id: "all", label: `Tất cả (${studio.tickets.length})` },
                       ] as const
                     ).map((f) => (
                       <button
@@ -1085,7 +1108,7 @@ export function CskhProWorkspace({
                               {tkt.lastMessageAt && (
                                 <span className="inline-flex items-center gap-1 text-[11px] text-ink-tertiary">
                                   <Clock size={11} />
-                                  {tkt.lastMessageAt}
+                                  {formatTicketTimestamp(tkt.lastMessageAt)}
                                 </span>
                               )}
                               <span className="text-[11.5px] text-ink-tertiary">
@@ -1869,7 +1892,8 @@ export function CskhProWorkspace({
                       type="number"
                       min={0}
                       max={100}
-                      value={studio.sla.currentChatResponsePct}
+                      value={studio.sla.currentChatResponsePct ?? ""}
+                      placeholder={studio.sla.lastKnownChatResponsePct != null ? String(studio.sla.lastKnownChatResponsePct) : "Chưa đo"}
                       onChange={(e) =>
                         patchSla({ currentChatResponsePct: Math.min(100, parseNum(e.target.value)) })
                       }

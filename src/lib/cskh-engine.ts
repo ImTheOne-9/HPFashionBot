@@ -66,7 +66,9 @@ export interface CskhShiftSlaConfig {
   workingHours: string;
   sweepTimes: string;
   slaTargetPct: number;
-  currentChatResponsePct: number;
+  currentChatResponsePct: number | null;
+  lastKnownChatResponsePct?: number | null;
+  lastKnownChatResponseDate?: string;
   shopRating: number | null;
   handoverNote: string;
 }
@@ -772,6 +774,66 @@ export function createDefaultCskhStudioState(botMeta: {
   };
 }
 
+export function formatVndPrice(raw: unknown): string | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    return `${Math.round(raw).toLocaleString("vi-VN")}đ`;
+  }
+  const text = String(raw).trim();
+  if (!text) return undefined;
+  if (/^\d{4,}$/.test(text)) {
+    return `${Number(text).toLocaleString("vi-VN")}đ`;
+  }
+  return text;
+}
+
+export function formatTicketTimestamp(raw?: string): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(trimmed);
+  if (isoMatch) {
+    const [, , month, day, hour, minute] = isoMatch;
+    return `${hour}:${minute} · ${day}/${month}`;
+  }
+  return trimmed;
+}
+
+const PRIORITY_RANK: Record<CskhTicketPriority, number> = { P0: 0, P1: 1, P2: 2 };
+
+export function sortTicketsForDisplay(tickets: CskhTicketItem[]): CskhTicketItem[] {
+  return [...tickets].sort((a, b) => {
+    const aClosed = a.status === "resolved" ? 1 : 0;
+    const bClosed = b.status === "resolved" ? 1 : 0;
+    if (aClosed !== bClosed) return aClosed - bClosed;
+    const aTime = Date.parse(a.lastMessageAt ?? "") || 0;
+    const bTime = Date.parse(b.lastMessageAt ?? "") || 0;
+    const aHasContext = a.productCode || a.productName ? 1 : 0;
+    const bHasContext = b.productCode || b.productName ? 1 : 0;
+    if (aTime !== bTime) return bTime - aTime;
+    if (aHasContext !== bHasContext) return bHasContext - aHasContext;
+    return (PRIORITY_RANK[a.priority] ?? 2) - (PRIORITY_RANK[b.priority] ?? 2);
+  });
+}
+
+function normalizeTicketStatus(raw: unknown): CskhTicketStatus {
+  const s = String(raw ?? "").trim().toLowerCase();
+  if (
+    s === "resolved" ||
+    s === "replied" ||
+    s === "closed" ||
+    s === "done" ||
+    s === "not_in_current_queue" ||
+    s === "archived"
+  ) {
+    return "resolved";
+  }
+  if (s === "waiting_customer" || s === "monitoring" || s === "pending_customer") {
+    return "waiting_customer";
+  }
+  return "open";
+}
+
 function normalizeTicket(raw: Partial<CskhTicketItem> & { receivedAt?: unknown }, idx: number): CskhTicketItem {
   const orderCode = typeof raw.orderCode === "string" ? raw.orderCode : "";
   const customerName = typeof raw.customerName === "string" && raw.customerName.trim() ? raw.customerName : "Khách hàng";
@@ -779,10 +841,8 @@ function normalizeTicket(raw: Partial<CskhTicketItem> & { receivedAt?: unknown }
   const safeDraftReply = typeof raw.safeDraftReply === "string" ? raw.safeDraftReply : "";
   const priority: CskhTicketPriority =
     raw.priority === "P0" || raw.priority === "P1" || raw.priority === "P2" ? raw.priority : "P2";
-  const status: CskhTicketStatus =
-    raw.status === "open" || raw.status === "waiting_customer" || raw.status === "resolved"
-      ? raw.status
-      : "open";
+  const status = normalizeTicketStatus(raw.status);
+  const productPrice = formatVndPrice(raw.productPrice);
   const lastMessageAt =
     typeof raw.lastMessageAt === "string" && raw.lastMessageAt.trim()
       ? raw.lastMessageAt.trim()
@@ -799,6 +859,7 @@ function normalizeTicket(raw: Partial<CskhTicketItem> & { receivedAt?: unknown }
     customerMessage,
     safeDraftReply,
     status,
+    ...(productPrice ? { productPrice } : {}),
     ...(lastMessageAt ? { lastMessageAt } : {}),
   };
 }
@@ -876,13 +937,20 @@ export function serializeCskhMemoryDoc(
   const pendingReviews = state.reviews.filter((r) => r.status === "pending_3b").length;
   const ratingStr = state.sla.shopRating !== null ? `${state.sla.shopRating}⭐` : "CHƯA CÓ DỮ LIỆU";
 
+  const pctStr =
+    state.sla.currentChatResponsePct !== null
+      ? `Hiện đạt ${state.sla.currentChatResponsePct}%`
+      : state.sla.lastKnownChatResponsePct != null
+        ? `Gần nhất ${state.sla.lastKnownChatResponsePct}%`
+        : "Chưa đo SLA";
+
   return [
     "---",
     `title: Dữ liệu Trung Tâm Trực Ca CSKH — ${botName}`,
     "aliases: [cskh, trực chat, kích ứng p0, đánh giá 1 sao, quy trình 3b, tường lửa vùng b, tỷ lệ phản hồi chat]",
     "---",
     "",
-    `- Chỉ số SLA (${ctx.slaWindowLabel}): Hiện đạt ${state.sla.currentChatResponsePct}% (Mục tiêu >= ${state.sla.slaTargetPct}%) · Đánh giá Shop: ${ratingStr}`,
+    `- Chỉ số SLA (${ctx.slaWindowLabel}): ${pctStr} (Mục tiêu >= ${state.sla.slaTargetPct}%) · Đánh giá Shop: ${ratingStr}`,
     `- Hàng đợi ca trực (${state.tickets.length} ca): Đang mở ${openP0} ca KHẨN P0 · ${openP1} ca ưu tiên P1`,
     `- Đánh giá 1–3 sao cần xử lý 3B: ${pendingReviews}/${state.reviews.length} đánh giá chờ hoàn tất`,
     `- Rào chắn pháp lý khóa cứng: ${ctx.lockedLegalFirewallSummary}`,
