@@ -91,8 +91,8 @@ function safeHttpUrl(raw?: string): string | null {
   }
 }
 
-function hasRealOrderCode(code: string): boolean {
-  const norm = code.trim().toUpperCase();
+function hasRealOrderCode(code?: string | null): boolean {
+  const norm = String(code ?? "").trim().toUpperCase();
   return Boolean(norm && norm !== "CHƯA CÓ MÃ ĐƠN" && norm !== "CHƯA RÕ ĐƠN" && norm !== "-");
 }
 
@@ -368,9 +368,9 @@ export function CskhProWorkspace({
       if (!q) return true;
       const inHistory = (t.recentMessages ?? []).some((m) => m.text.toLowerCase().includes(q));
       return (
-        t.orderCode.toLowerCase().includes(q) ||
-        t.customerName.toLowerCase().includes(q) ||
-        t.customerMessage.toLowerCase().includes(q) ||
+        (t.orderCode ?? "").toLowerCase().includes(q) ||
+        (t.customerName ?? "").toLowerCase().includes(q) ||
+        (t.customerMessage ?? "").toLowerCase().includes(q) ||
         (t.productCode ?? "").toLowerCase().includes(q) ||
         (t.productName ?? "").toLowerCase().includes(q) ||
         (t.productVariant ?? "").toLowerCase().includes(q) ||
@@ -592,7 +592,7 @@ export function CskhProWorkspace({
   };
 
   const handleApproveAndSendReply = (tkt: CskhTicketItem) => {
-    const reply = tkt.safeDraftReply.trim();
+    const reply = (tkt.safeDraftReply ?? "").trim();
     if (!reply) {
       flashToast("Chưa có nội dung bản nháp để duyệt gửi.");
       return;
@@ -1266,7 +1266,7 @@ export function CskhProWorkspace({
                               <span className="font-medium text-ink-secondary">
                                 Bản nháp phản hồi trên Chat sàn:
                               </span>
-                              {tkt.safeDraftReply.trim() && (
+                              {(tkt.safeDraftReply ?? "").trim() && (
                                 <span
                                   className={cn(
                                     "inline-flex items-center gap-1 font-semibold",

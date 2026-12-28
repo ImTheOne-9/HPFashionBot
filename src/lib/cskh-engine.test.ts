@@ -171,5 +171,22 @@ describe("cskh-engine", () => {
     expect(parsed?.tickets.length).toBe(1);
     expect(parsed?.tickets[0]?.productCode).toBe("VD901");
     expect(parsed?.tickets[0]?.recentMessages).toHaveLength(2);
+
+    const legacyMd = [
+      "```json",
+      JSON.stringify({
+        version: 1,
+        sla: { currentChatResponsePct: 99 },
+        tickets: [{ id: "legacy-1", customerName: "khach_cu", receivedAt: "08:20" }],
+        reviews: [{ id: "rev-1" }],
+        quickReplies: [],
+      }),
+      "```",
+    ].join("\n");
+    const parsedLegacy = parseCskhMemoryDoc(legacyMd, meta);
+    expect(parsedLegacy?.tickets[0]?.orderCode).toBe("");
+    expect(parsedLegacy?.tickets[0]?.safeDraftReply).toBe("");
+    expect(parsedLegacy?.tickets[0]?.lastMessageAt).toBe("08:20");
+    expect(parsedLegacy?.reviews[0]?.orderCode).toBe("");
   });
 });

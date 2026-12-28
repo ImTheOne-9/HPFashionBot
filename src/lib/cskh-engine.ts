@@ -471,11 +471,11 @@ export function appendTpbvskDisclaimer(text: string): string {
 }
 
 export function scanCskhMessageGuardrails(
-  text: string,
+  text: string | null | undefined,
   ctx: Pick<CskhBotContext, "platform" | "industry">,
 ): GuardrailScanResult {
   const violations: GuardrailViolation[] = [];
-  const raw = text.trim();
+  const raw = String(text ?? "").trim();
   if (!raw) {
     return {
       clean: true,
@@ -772,6 +772,52 @@ export function createDefaultCskhStudioState(botMeta: {
   };
 }
 
+function normalizeTicket(raw: Partial<CskhTicketItem> & { receivedAt?: unknown }, idx: number): CskhTicketItem {
+  const orderCode = typeof raw.orderCode === "string" ? raw.orderCode : "";
+  const customerName = typeof raw.customerName === "string" && raw.customerName.trim() ? raw.customerName : "Khách hàng";
+  const customerMessage = typeof raw.customerMessage === "string" ? raw.customerMessage : "";
+  const safeDraftReply = typeof raw.safeDraftReply === "string" ? raw.safeDraftReply : "";
+  const priority: CskhTicketPriority =
+    raw.priority === "P0" || raw.priority === "P1" || raw.priority === "P2" ? raw.priority : "P2";
+  const status: CskhTicketStatus =
+    raw.status === "open" || raw.status === "waiting_customer" || raw.status === "resolved"
+      ? raw.status
+      : "open";
+  const lastMessageAt =
+    typeof raw.lastMessageAt === "string" && raw.lastMessageAt.trim()
+      ? raw.lastMessageAt.trim()
+      : typeof raw.receivedAt === "string" && raw.receivedAt.trim()
+        ? raw.receivedAt.trim()
+        : undefined;
+  return {
+    ...raw,
+    id: typeof raw.id === "string" && raw.id.trim() ? raw.id : `tkt-norm-${idx}`,
+    priority,
+    orderCode,
+    customerName,
+    category: raw.category ?? "consult_p2",
+    customerMessage,
+    safeDraftReply,
+    status,
+    ...(lastMessageAt ? { lastMessageAt } : {}),
+  };
+}
+
+function normalizeReview(raw: Partial<CskhBadReviewItem>, idx: number): CskhBadReviewItem {
+  const stars = raw.stars === 1 || raw.stars === 2 || raw.stars === 3 ? raw.stars : 2;
+  return {
+    ...raw,
+    id: typeof raw.id === "string" && raw.id.trim() ? raw.id : `rev-norm-${idx}`,
+    orderCode: typeof raw.orderCode === "string" ? raw.orderCode : "",
+    skuName: typeof raw.skuName === "string" ? raw.skuName : "Sản phẩm gian hàng",
+    stars,
+    customerComment: typeof raw.customerComment === "string" ? raw.customerComment : "",
+    publicReplyDraft: typeof raw.publicReplyDraft === "string" ? raw.publicReplyDraft : "",
+    privateActionNote: typeof raw.privateActionNote === "string" ? raw.privateActionNote : "",
+    status: raw.status === "replied_3b" ? "replied_3b" : "pending_3b",
+  };
+}
+
 function normalizeCskhState(
   parsed: Partial<CskhStudioState> | null | undefined,
   fallback: CskhStudioState,
@@ -789,8 +835,12 @@ function normalizeCskhState(
   return {
     version: 1,
     sla: { ...fallback.sla, ...parsed.sla },
-    tickets: parsed.tickets,
-    reviews: parsed.reviews,
+    tickets: parsed.tickets
+      .filter((t): t is CskhTicketItem => Boolean(t && typeof t === "object"))
+      .map((t, idx) => normalizeTicket(t, idx)),
+    reviews: parsed.reviews
+      .filter((r): r is CskhBadReviewItem => Boolean(r && typeof r === "object"))
+      .map((r, idx) => normalizeReview(r, idx)),
     quickReplies: parsed.quickReplies.length > 0 ? parsed.quickReplies : fallback.quickReplies,
   };
 }
