@@ -8,16 +8,18 @@ import {
 } from "./koc-engine";
 
 describe("koc-engine", () => {
-  it("defaults to neutral multi-industry Zone B affiliate rules while activating cosmetics or TPBVSK firewalls when configured", () => {
-    const generalTikTok = detectKocBotContext({ name: "Booking KOC TikTok" });
-    expect(generalTikTok.platform).toBe("tiktok");
-    expect(generalTikTok.adsBotMention).toBe("Bộ phận Quảng Cáo TikTok");
-    expect(generalTikTok.lockedLegalFirewall).toContain("QUY TẮC NỘI DUNG AFFILIATE & VÙNG B SÀN");
-    expect(generalTikTok.lockedLegalFirewall).not.toContain("LUẬT MỸ PHẨM");
+  it("defaults to HP Fashion affiliate rules while activating cosmetics or TPBVSK firewalls when configured", () => {
+    const fashionTikTok = detectKocBotContext({ name: "Booking KOC TikTok" });
+    expect(fashionTikTok.platform).toBe("tiktok");
+    expect(fashionTikTok.industry).toBe("fashion");
+    expect(fashionTikTok.adsBotMention).toBe("Bộ phận Quảng Cáo TikTok");
+    expect(fashionTikTok.lockedLegalFirewall).toContain("QUY TẮC AFFILIATE THỜI TRANG HP FASHION");
+    expect(fashionTikTok.lockedLegalFirewall).not.toContain("LUẬT MỸ PHẨM");
 
     const defaultState = createDefaultKocStudioState({ name: "Booking KOC TikTok" });
     expect(defaultState.skus).toEqual([]);
     expect(defaultState.kocs).toEqual([]);
+    expect(defaultState.criteria.targetNiche).toContain("Thời trang");
 
     const ttCosmetics = detectKocBotContext({
       name: "Book KOC · TikTok",

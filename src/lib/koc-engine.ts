@@ -1,6 +1,7 @@
 import { formatVnd } from "./pricing-engine";
 
 export type KocPlatform = "tiktok" | "shopee";
+export type KocIndustry = "fashion" | "general" | "cosmetics" | "tpbvsk";
 
 export type KocStage =
   | "pending"
@@ -66,6 +67,7 @@ export interface KocStudioState {
 
 export interface KocBotContext {
   platform: KocPlatform;
+  industry: KocIndustry;
   brandLabel: string;
   adsBotMention: string | null;
   lockedLegalFirewall: string;
@@ -79,8 +81,8 @@ export interface KocBotContext {
 const STORAGE_PREFIX = "bigman_koc_studio_v3:";
 export const KOC_MEMORY_PATH = "memory/koc-studio.md";
 
-const GENERAL_FIREWALL =
-  "QUY TẮC NỘI DUNG AFFILIATE & VÙNG B SÀN (KHÓA CỨNG): Không cam kết phóng đại sai sự thật 100%, không dùng video dính logo/watermark nền tảng đối thủ và cấm chèn SĐT/Zalo/QR/link kéo khách giao dịch ngoài sàn.";
+const FASHION_FIREWALL =
+  "QUY TẮC AFFILIATE THỜI TRANG HP FASHION & VÙNG B SÀN (KHÓA CỨNG): Giới thiệu đúng chất vải, form dáng & bảng size thực tế, không dùng video dính logo/watermark nền tảng đối thủ và cấm chèn SĐT/Zalo/QR/link kéo khách giao dịch ngoài sàn.";
 
 const COSMETICS_FIREWALL =
   "LUẬT MỸ PHẨM & SÀN (KHÓA CỨNG): Cấm tuyệt đối trong lời thoại, caption & chữ trên video: đặc trị, chữa khỏi, hết sạch mụn/nám 100%, trắng bật tông cấp tốc, thay thế liệu trình y khoa, quay vùng da tổn thương hở hoặc ghép ảnh Before-After phóng đại. Cấm kéo khách sang Zalo/SĐT/link ngoài sàn.";
@@ -121,7 +123,15 @@ export function detectKocBotContext(botMeta: {
       fullText.includes("skincare") ||
       fullText.includes("dưỡng da"));
 
-  const brandLabel = platform === "shopee" ? "Shopee AMS" : "TikTok Shop";
+  const industry: KocIndustry = isTpbvsk ? "tpbvsk" : isCosmetics ? "cosmetics" : "fashion";
+  const brandLabel =
+    industry === "fashion"
+      ? platform === "shopee"
+        ? "Shopee AMS · Thời trang"
+        : "TikTok KOC · Thời trang"
+      : platform === "shopee"
+        ? "Shopee AMS"
+        : "TikTok Shop";
   const adsBotMention: string | null =
     platform === "shopee" ? "Bộ phận Quảng Cáo Shopee" : "Bộ phận Quảng Cáo TikTok";
   const lockedLegalFirewall = isTpbvsk
@@ -130,17 +140,23 @@ export function detectKocBotContext(botMeta: {
       : TPBVSK_TIKTOK_FIREWALL
     : isCosmetics
       ? COSMETICS_FIREWALL
-      : GENERAL_FIREWALL;
+      : FASHION_FIREWALL;
 
   if (platform === "shopee") {
     return {
       platform: "shopee",
+      industry,
       brandLabel,
       adsBotMention,
       lockedLegalFirewall,
-      headerTitle: "Quản Trị KOC & Tiếp Thị Liên Kết Shopee (AMS)",
+      headerTitle:
+        industry === "fashion"
+          ? "Quản Trị Booking KOC & Affiliate Thời Trang Shopee (AMS)"
+          : "Quản Trị KOC & Tiếp Thị Liên Kết Shopee (AMS)",
       headerSubtitle:
-        "Quản lý Hoa hồng Shopee AMS & Hoa hồng Xtra, duyệt mẫu chống bùng bài, gắn Sub_ID và kiểm duyệt Brief.",
+        industry === "fashion"
+          ? "Quản lý Hoa hồng Xtra theo mã mẫu HP Fashion, theo dõi gửi mẫu theo size chống bùng bài, gắn Sub_ID & duyệt brief phối đồ."
+          : "Quản lý Hoa hồng Shopee AMS & Hoa hồng Xtra, duyệt mẫu chống bùng bài, gắn Sub_ID và kiểm duyệt Brief.",
       openColLabel: "Mở toàn shop (AMS)",
       targetColLabel: "Hoa hồng Xtra (SKU)",
       sparkColLabel: "Link Video / Sub_ID",
@@ -149,12 +165,18 @@ export function detectKocBotContext(botMeta: {
 
   return {
     platform: "tiktok",
+    industry,
     brandLabel,
     adsBotMention,
     lockedLegalFirewall,
-    headerTitle: "Quản Trị KOC & Affiliate TikTok Shop",
+    headerTitle:
+      industry === "fashion"
+        ? "Quản Trị Booking KOC & Affiliate Thời Trang TikTok Shop"
+        : "Quản Trị KOC & Affiliate TikTok Shop",
     headerSubtitle:
-      "Lọc Creator ra đơn thật, quản lý hoa hồng Open/Target Collaboration, kiểm soát mẫu Free chống bùng clip & thu mã Spark Ads.",
+      industry === "fashion"
+        ? "Lọc Creator thời trang ra đơn thật, quản lý gửi mẫu thử theo Mã mẫu + Size chống bùng clip, hoa hồng Target & thu mã Spark Ads."
+        : "Lọc Creator ra đơn thật, quản lý hoa hồng Open/Target Collaboration, kiểm soát mẫu Free chống bùng clip & thu mã Spark Ads.",
     openColLabel: "HH Mở (Open)",
     targetColLabel: "HH Mời riêng (Target)",
     sparkColLabel: "Mã Spark Ads",
@@ -177,17 +199,17 @@ export function createDefaultKocStudioState(botMeta: {
         minGmv30d: 25_000_000,
         minClipReturnRatePct: 75,
         weeklySampleCap: 8,
-        targetNiche: "Shopee Video · Review sản phẩm thực tế · Cộng đồng săn sale",
+        targetNiche: "Thời trang nữ · Phối đồ Shopee Video · Review form dáng & chất vải",
       },
       templates: {
         firstInvite:
-          "Chào bạn, gian hàng chính hãng bên mình trên Shopee đang mở chiến dịch Hoa hồng Xtra kèm mã Voucher độc quyền cho người xem của kênh bạn. Mời bạn nhận mẫu trải nghiệm và gắn giỏ Shopee Video / link Bio nhé!",
+          "Chào bạn, gian hàng chính hãng HP Fashion trên Shopee đang mở chiến dịch Hoa hồng Xtra kèm mã Voucher độc quyền cho người xem của kênh bạn. Mời bạn chọn mã mẫu + size nhận thử trải nghiệm và gắn giỏ Shopee Video / link Bio nhé!",
         followup48h:
-          "Chào bạn, các mã sản phẩm chủ lực của shop đang có tỷ lệ chuyển đổi rất tốt trên Shopee Video. Nếu bạn tham gia đợt này nhắn mình cài Hoa hồng Xtra và tạo Voucher riêng cho kênh bạn nhé!",
+          "Chào bạn, các mẫu đầm/áo mới của HP Fashion đang có tỷ lệ chuyển đổi rất tốt trên Shopee Video. Nếu bạn tham gia đợt này nhắn mình mã mẫu + size để cài Hoa hồng Xtra và lên đơn mẫu ngay nhé!",
         sampleConfirm:
-          "Shop đã lên đơn gửi sản phẩm mẫu kèm link Hoa hồng Xtra cho kênh bạn. Khi đăng Shopee Video bạn nhớ dùng file gốc không dính logo sàn khác để được đẩy đề xuất tối đa nha!",
+          "Shop đã lên đơn gửi mẫu thời trang đúng size kèm link Hoa hồng Xtra cho kênh bạn. Khi đăng Shopee Video bạn nhớ dùng file gốc không dính logo sàn khác để được đẩy đề xuất tối đa nha!",
         briefHooks:
-          "1. Quay cận cảnh trải nghiệm thực tế chất liệu/tính năng nổi bật của sản phẩm trong 3 giây đầu.\n2. Nêu rõ ưu điểm sử dụng thực tế + nhắc bấm giỏ cam áp mã Shopee Video.\n3. Gắn đúng link Sub_ID để hệ thống ghi nhận đầy đủ đơn hàng và hoa hồng.",
+          "1. 3 giây đầu: Quay lên dáng thực tế, cận chất vải và đường may chuẩn form của mẫu.\n2. Gợi ý 2 cách phối đồ đi làm/đi chơi + nêu chiều cao/cân nặng mặc size nào cho người xem dễ chọn.\n3. Gắn đúng giỏ cam & link Sub_ID để hệ thống ghi nhận đầy đủ đơn hàng và hoa hồng.",
         legalGuardrail: ctx.lockedLegalFirewall,
         customLegalNote: "",
       },
@@ -203,17 +225,17 @@ export function createDefaultKocStudioState(botMeta: {
       minGmv30d: 30_000_000,
       minClipReturnRatePct: 75,
       weeklySampleCap: 10,
-      targetNiche: "Review trải nghiệm thực tế · Đúng tệp khách hàng mục tiêu của shop",
+      targetNiche: "Thời trang nữ · Phối đồ · Review form dáng & chất liệu",
     },
     templates: {
       firstInvite:
-        "Chào bạn, gian hàng chính hãng bên mình rất thích phong cách review tự nhiên của kênh bạn. Mời bạn hợp tác Target Collaboration với mức hoa hồng ưu đãi, hỗ trợ sản phẩm mẫu Free và đẩy Spark Ads cho clip hiệu quả!",
+        "Chào bạn, gian hàng chính hãng HP Fashion rất thích phong cách phối đồ và review tự nhiên của kênh bạn. Mời bạn hợp tác Target Collaboration hoa hồng ưu đãi, hỗ trợ gửi mẫu thời trang đúng size và bơm Spark Ads kéo view cho clip tốt!",
       followup48h:
-        "Chào bạn, dòng sản phẩm chủ lực của shop đang có tỷ lệ chuyển đổi đơn rất tốt tuần này. Nếu bạn muốn nhận mẫu trải nghiệm Free thì bấm xác nhận thư mời Target trên TikTok Affiliate để mình duyệt gửi mẫu ngay nhé!",
+        "Chào bạn, các mẫu áo/đầm chủ lực của HP Fashion đang có tỷ lệ nổ đơn rất tốt tuần này. Nếu bạn muốn trải nghiệm mẫu Free thì xác nhận thư mời Target và nhắn shop size mặc vừa để duyệt gửi mẫu ngay nhé!",
       sampleConfirm:
-        "Shop đã duyệt đơn mẫu Free trên TikTok Affiliate Center cho bạn rồi nhé. Mình gửi kèm 3 gợi ý góc quay dễ lên xu hướng, hẹn xem video trải nghiệm của bạn sau 5 ngày nhận mẫu nha!",
+        "Shop đã duyệt đơn mẫu Free đúng size trên TikTok Affiliate Center cho bạn rồi nhé. Mình gửi kèm 3 gợi ý góc quay tôn dáng & phối đồ dễ lên xu hướng, hẹn xem video của bạn sau 5 ngày nhận mẫu nha!",
       briefHooks:
-        "1. 3 giây đầu (Hook): Quay cận cảnh form dáng / chất lượng thực tế giải quyết đúng nhu cầu người xem.\n2. Trải nghiệm sử dụng thực tế tự nhiên, chỉ rõ điểm khác biệt nổi bật của sản phẩm.\n3. Thỏa thuận cấp mã Spark Ads 30–60 ngày khi video có tín hiệu ra đơn tốt.",
+        "1. 3 giây đầu (Hook): Quay toàn thân lên form dáng tôn eo/che khuyết điểm, sau đó quay cận chất vải.\n2. Chia sẻ rõ chiều cao, cân nặng, số đo đang mặc size nào để khách xem dễ chốt size.\n3. Thỏa thuận cấp mã Spark Ads 30–60 ngày cho gian hàng khi video đạt tín hiệu ra đơn tốt.",
       legalGuardrail: ctx.lockedLegalFirewall,
       customLegalNote: "",
     },

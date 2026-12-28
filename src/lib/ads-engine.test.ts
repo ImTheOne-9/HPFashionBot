@@ -20,14 +20,15 @@ import {
 } from "./ads-engine";
 
 describe("ads-engine", () => {
-  it("defaults to general multi-industry context while supporting cosmetics and TPBVSK modes", () => {
-    const generalTikTok = detectAdsBotContext({ name: "Bộ Phận Quảng Cáo TikTok" });
-    expect(generalTikTok.platform).toBe("tiktok");
-    expect(generalTikTok.industry).toBe("general");
-    expect(generalTikTok.supportsTikTokStudio).toBe(true);
-    expect(generalTikTok.warehouseBotMention).toBe("Bộ phận Kho Vận TikTok");
-    expect(generalTikTok.kocBotMention).toBe("Bộ phận Book KOC TikTok");
-    expect(generalTikTok.mandatoryTpbvskDisclaimer).toBeNull();
+  it("defaults to fashion context for HP Fashion while supporting cosmetics and TPBVSK modes", () => {
+    const fashionTikTok = detectAdsBotContext({ name: "Bộ Phận Quảng Cáo TikTok" });
+    expect(fashionTikTok.platform).toBe("tiktok");
+    expect(fashionTikTok.industry).toBe("fashion");
+    expect(fashionTikTok.brandDisplayName).toBe("HP Fashion");
+    expect(fashionTikTok.supportsTikTokStudio).toBe(true);
+    expect(fashionTikTok.warehouseBotMention).toBe("Bộ phận Kho Vận TikTok");
+    expect(fashionTikTok.kocBotMention).toBe("Bộ phận Book KOC TikTok");
+    expect(fashionTikTok.mandatoryTpbvskDisclaimer).toBeNull();
 
     const ttCosmetics = detectAdsBotContext({
       name: "Quản Lý Quảng Cáo · TikTok",

@@ -1,5 +1,5 @@
 export type WarehousePlatform = "tiktok" | "shopee";
-export type WarehouseIndustry = "general" | "cosmetics" | "tpbvsk";
+export type WarehouseIndustry = "fashion" | "general" | "cosmetics" | "tpbvsk";
 export type FefoTier = "green" | "yellow" | "orange" | "red";
 
 export type WarehouseOrderStage =
@@ -99,8 +99,8 @@ export interface WarehouseBotContext {
 const STORAGE_PREFIX = "bigman_warehouse_studio_v2:";
 export const WAREHOUSE_MEMORY_PATH = "memory/warehouse-studio.md";
 
-const GENERAL_PACKING_SOP =
-  "QUY CHUẨN ĐÓNG GÓI ĐA NGÀNH 4 BƯỚC & TƯỜNG LỬA VÙNG B: (1) Đối chiếu đúng Mã SKU, phân loại (màu/size/quy cách) & số lượng -> (2) Bọc lót sạch sẽ, niêm phong kiện hàng chắc chắn -> (3) Thiệp cảm ơn/đổi trả sạch luật (CẤM chèn SĐT/Zalo/QR kéo giao dịch ngoài sàn) -> (4) Quay video đóng gói & mở hộp hàng hoàn rõ sản phẩm + mã vận đơn, lưu trữ >= 30 ngày để đối soát khiếu nại.";
+const FASHION_PACKING_SOP =
+  "QUY CHUẨN ĐÓNG GÓI THỜI TRANG HP FASHION 4 BƯỚC & TƯỜNG LỬA VÙNG B (KHÓA CỨNG): (1) Đối chiếu đúng Mã mẫu, Màu sắc, Size & số lượng, kiểm tra đường may, cúc/khóa & tem mác nguyên vẹn -> (2) Gấp gọn bọc túi zip/túi bảo vệ chống bụi ẩm và niêm phong kiện hàng chắc chắn -> (3) Thiệp cảm ơn / hướng dẫn đổi size sạch luật (CẤM chèn SĐT/Zalo/QR kéo giao dịch ngoài sàn) -> (4) Quay video đóng gói & khui hàng hoàn rõ mã vận đơn + tem mác sản phẩm, lưu trữ >= 30 ngày để đối soát khiếu nại.";
 
 const COSMETICS_PACKING_SOP =
   "QUY CHUẨN ĐÓNG GÓI CHAI LỌ MỸ PHẨM 5 BƯỚC & TƯỜNG LỬA VÙNG B (KHÓA CỨNG): (1) Soi đúng SKU, dung tích, nguyên seal & lô FEFO còn hạn >= 3 tháng -> (2) Dán cố định vòi pump/nắp vặn & bọc túi zip chống rò rỉ -> (3) Quấn xốp chống sốc 2-3 lớp (tách riêng lọ thủy tinh/ống tinh chất) -> (4) Thiệp HDSD sạch luật (CẤM chèn SĐT/Zalo/QR mua ngoài sàn) -> (5) Quay video đóng gói liền mạch rõ sản phẩm + mã vận đơn, lưu trữ >= 30 ngày. CẤM 100% nhập lại kho bán hàng rách seal, biến chất hoặc hoàn do kích ứng da (P0).";
@@ -141,9 +141,16 @@ export function detectWarehouseBotContext(botMeta: {
     ? "tpbvsk"
     : isCosmetics
       ? "cosmetics"
-      : "general";
+      : "fashion";
 
-  const brandLabel = platform === "shopee" ? "Shopee Kho Vận" : "TikTok Shop Kho Vận";
+  const brandLabel =
+    industry === "fashion"
+      ? platform === "shopee"
+        ? "Shopee Kho Vận · Thời trang"
+        : "TikTok Kho Vận · Thời trang"
+      : platform === "shopee"
+        ? "Shopee Kho Vận"
+        : "TikTok Shop Kho Vận";
   const cskhBotMention = platform === "shopee" ? "Bộ phận CSKH Shopee" : "Bộ phận CSKH TikTok";
   const hasDualChannelMention =
     fullText.includes("đa sàn") || fullText.includes("2 sàn") || fullText.includes("pos chung");
@@ -154,10 +161,10 @@ export function detectWarehouseBotContext(botMeta: {
     : null;
 
   const headerTitle =
-    industry === "general"
+    industry === "fashion"
       ? platform === "shopee"
-        ? "Quản Trị Kho Vận, Tồn Kho Đa Sàn & Chống Sao Quả Tạ Shopee"
-        : "Quản Trị Kho Vận, Tồn Kho Đa Sàn & SLA Giao Hàng TikTok Shop"
+        ? "Quản Trị Kho Vận Thời Trang, Tồn Size & Chống Sao Quả Tạ Shopee"
+        : "Quản Trị Kho Vận Thời Trang, Tồn Size & SLA Giao Hàng TikTok Shop"
       : platform === "shopee"
         ? "Quản Trị Kho Vận, Lô FEFO & Chống Sao Quả Tạ Shopee"
         : "Quản Trị Kho Vận, Lô FEFO & SLA Giao Hàng TikTok Shop";
@@ -167,14 +174,14 @@ export function detectWarehouseBotContext(botMeta: {
       ? "Kiểm soát lô & HSD TPBVSK (ngưng xuất < 4 tháng), cân đối tồn đệm POS đa sàn, giữ SLA & cách ly hàng hoàn rách seal."
       : industry === "cosmetics"
         ? "Kiểm soát số lô & HSD theo FEFO (ngưng xuất < 3 tháng), bám hạn bàn giao SLA, đóng gói chống vỡ & cách ly hàng hoàn mở seal."
-        : "Đồng bộ tồn kho SKU/phân loại, dự báo đứt hàng (DOI/ROP), bám hạn bàn giao SLA & kiểm tra QC hàng hoàn nhập kho.";
+        : "Quản lý tồn kho theo Mã mẫu · Màu · Size, dự báo đứt size (DOI/ROP), bám hạn bàn giao SLA & kiểm tra tem mác hàng hoàn.";
 
   const lockedPackingFirewall =
     industry === "tpbvsk"
       ? TPBVSK_PACKING_SOP
       : industry === "cosmetics"
         ? COSMETICS_PACKING_SOP
-        : GENERAL_PACKING_SOP;
+        : FASHION_PACKING_SOP;
 
   return {
     platform,
@@ -212,12 +219,20 @@ export function evaluateFefoLot(
   },
   nowMs = Date.now(),
 ): FefoEvaluation {
-  const trimmed = expiryDate.trim();
+  const requiresExpiry = ctx.industry === "cosmetics" || ctx.industry === "tpbvsk";
+  const trimmed = typeof expiryDate === "string" ? expiryDate.trim() : "";
+  if (!requiresExpiry && ctx.industry === "fashion") {
+    return {
+      tier: "green",
+      monthsLeft: null,
+      label: "Thời trang · Mở bán",
+      canSell: true,
+    };
+  }
   const parsedMs = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
     ? Date.parse(`${trimmed}T00:00:00Z`)
     : Number.NaN;
   if (!Number.isFinite(parsedMs)) {
-    const requiresExpiry = ctx.industry === "cosmetics" || ctx.industry === "tpbvsk";
     if (!requiresExpiry) {
       return {
         tier: "green",
@@ -294,12 +309,12 @@ export function computeLotInventoryMetrics(
 export function isUnsafeReturnForRestock(
   reason: WarehouseReturnReason,
   sealIntact: boolean,
-  industry: WarehouseIndustry = "general",
+  industry: WarehouseIndustry = "fashion",
 ): boolean {
   if (reason === "allergy_p0" || reason === "damaged_leak" || reason === "wrong_or_swap") {
     return true;
   }
-  if (industry === "general") {
+  if (industry === "fashion" || industry === "general") {
     return false;
   }
   return !sealIntact || reason !== "bom_nguyen_seal";
@@ -307,7 +322,7 @@ export function isUnsafeReturnForRestock(
 
 export function enforceReturnQuarantine(
   item: WarehouseReturnCase,
-  industry: WarehouseIndustry = "general",
+  industry: WarehouseIndustry = "fashion",
 ): WarehouseReturnCase {
   if (
     isUnsafeReturnForRestock(item.reason, item.sealIntact, industry) &&
@@ -374,6 +389,82 @@ export function createDefaultWarehouseStudioState(
   };
 }
 
+function toSafeNum(value: unknown, fallback = 0): number {
+  const num = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(num) ? Math.max(0, num) : fallback;
+}
+
+function normalizeLot(raw: Partial<WarehouseLot> | null | undefined, idx: number): WarehouseLot {
+  const skuCode = typeof raw?.skuCode === "string" ? raw.skuCode : `SKU-${idx + 1}`;
+  return {
+    id: typeof raw?.id === "string" && raw.id.trim() ? raw.id : `lot-${idx + 1}`,
+    ...(raw?.demo ? { demo: true } : {}),
+    skuCode,
+    skuName: typeof raw?.skuName === "string" ? raw.skuName : skuCode,
+    spec: typeof raw?.spec === "string" ? raw.spec : "",
+    batchNo: typeof raw?.batchNo === "string" ? raw.batchNo : skuCode,
+    expiryDate: typeof raw?.expiryDate === "string" ? raw.expiryDate : "",
+    posStock: toSafeNum(raw?.posStock, 0),
+    channelStock: toSafeNum(raw?.channelStock, 0),
+    reservedOrders: toSafeNum(raw?.reservedOrders, 0),
+    dailySalesAvg: toSafeNum(raw?.dailySalesAvg, 0),
+    leadTimeDays: Math.max(1, toSafeNum(raw?.leadTimeDays, 4)),
+    note: typeof raw?.note === "string" ? raw.note : "",
+  };
+}
+
+function normalizeOrder(raw: Partial<WarehouseSlaOrder> | null | undefined, idx: number): WarehouseSlaOrder {
+  const stage: WarehouseOrderStage =
+    raw?.stage === "packed_video" || raw?.stage === "handed_over" || raw?.stage === "sla_risk"
+      ? raw.stage
+      : "waiting_pack";
+  return {
+    id: typeof raw?.id === "string" && raw.id.trim() ? raw.id : `ord-${idx + 1}`,
+    ...(raw?.demo ? { demo: true } : {}),
+    orderCode: typeof raw?.orderCode === "string" ? raw.orderCode : "",
+    skuSummary: typeof raw?.skuSummary === "string" ? raw.skuSummary : "",
+    suggestedBatch: typeof raw?.suggestedBatch === "string" ? raw.suggestedBatch : "",
+    cutoffSla: typeof raw?.cutoffSla === "string" ? raw.cutoffSla : "",
+    carrier: typeof raw?.carrier === "string" ? raw.carrier : "",
+    stage,
+    packVideoRef: typeof raw?.packVideoRef === "string" ? raw.packVideoRef : "",
+  };
+}
+
+function normalizeReturn(
+  raw: Partial<WarehouseReturnCase> | null | undefined,
+  idx: number,
+  industry: WarehouseIndustry,
+): WarehouseReturnCase {
+  const reason: WarehouseReturnReason =
+    raw?.reason === "bom_nguyen_seal" ||
+    raw?.reason === "damaged_leak" ||
+    raw?.reason === "broken_seal" ||
+    raw?.reason === "wrong_or_swap" ||
+    raw?.reason === "allergy_p0"
+      ? raw.reason
+      : "bom_nguyen_seal";
+  const decision: WarehouseReturnDecision =
+    raw?.decision === "quarantine_locked" || raw?.decision === "claim_submitted"
+      ? raw.decision
+      : "restock_pending_qc";
+  return enforceReturnQuarantine(
+    {
+      id: typeof raw?.id === "string" && raw.id.trim() ? raw.id : `ret-${idx + 1}`,
+      ...(raw?.demo ? { demo: true } : {}),
+      orderCode: typeof raw?.orderCode === "string" ? raw.orderCode : "",
+      returnTracking: typeof raw?.returnTracking === "string" ? raw.returnTracking : "",
+      skuAndBatch: typeof raw?.skuAndBatch === "string" ? raw.skuAndBatch : "",
+      reason,
+      sealIntact: Boolean(raw?.sealIntact),
+      decision,
+      unboxVideoRef: typeof raw?.unboxVideoRef === "string" ? raw.unboxVideoRef : "",
+      claimDeadlineNote: typeof raw?.claimDeadlineNote === "string" ? raw.claimDeadlineNote : "",
+    },
+    industry,
+  );
+}
+
 function normalizeWarehouseState(
   parsed: Partial<WarehouseStudioState> | null | undefined,
   fallback: WarehouseStudioState,
@@ -391,9 +482,9 @@ function normalizeWarehouseState(
   const customWarehouseNote = parsed.rules?.customWarehouseNote ?? "";
   return {
     version: 1,
-    lots: parsed.lots,
-    orders: parsed.orders,
-    returns: parsed.returns.map((item) => enforceReturnQuarantine(item, ctx.industry)),
+    lots: parsed.lots.map((item, idx) => normalizeLot(item, idx)),
+    orders: parsed.orders.map((item, idx) => normalizeOrder(item, idx)),
+    returns: parsed.returns.map((item, idx) => normalizeReturn(item, idx, ctx.industry)),
     rules: {
       ...fallback.rules,
       ...parsed.rules,
@@ -466,19 +557,28 @@ export function serializeWarehouseMemoryDoc(
     (r) => r.decision === "quarantine_locked",
   ).length;
 
+  const summaryLine =
+    ctx.industry === "fashion"
+      ? `- Tồn kho thời trang (${cleanState.lots.length} mã mẫu/size · Tổng khả dụng ${totalSellable}): Sắp đứt size (< ${cleanState.rules.lowStockThreshold}) ${lowStockCount} mã`
+      : `- Tồn kho (${cleanState.lots.length} mã/lô · Tổng khả dụng ${totalSellable}): Ngưng xuất ${redCount} · Cận date ${orangeCount} · Tồn thấp (< ${cleanState.rules.lowStockThreshold}) ${lowStockCount}`;
+  const serializedJson =
+    cleanState.lots.length > 200
+      ? JSON.stringify(cleanState)
+      : JSON.stringify(cleanState, null, 2);
+
   return [
     "---",
     `title: Dữ liệu Bảng Kho Vận — ${botName}`,
-    "aliases: [kho vận, tồn kho pos, tồn kho đa sàn, đơn trễ sla, hàng hoàn, sao quả tạ]",
+    "aliases: [kho vận, tồn kho pos, tồn kho đa sàn, tồn size thời trang, đơn trễ sla, hàng hoàn, sao quả tạ]",
     "---",
     "",
-    `- Tồn kho (${cleanState.lots.length} mã/lô · Tổng khả dụng ${totalSellable}): Ngưng xuất ${redCount} · Cận date ${orangeCount} · Tồn thấp (< ${cleanState.rules.lowStockThreshold}) ${lowStockCount}`,
+    summaryLine,
     `- Đơn hàng & SLA (${cleanState.orders.length} đơn theo dõi): Chờ đóng/bàn giao ${waitingOrders} đơn · Nguy cơ trễ SLA ${slaRiskOrders} đơn`,
-    `- Hàng hoàn & Cách ly (${cleanState.returns.length} kiện): Đang khóa cách ly ${quarantinedReturns} kiện`,
+    `- Hàng hoàn & Kiểm QC (${cleanState.returns.length} kiện): Đang khóa cách ly ${quarantinedReturns} kiện`,
     `- Quy chuẩn đóng gói & an toàn: ${effectiveRules.packingSopLocked}`,
     "",
     "```json",
-    JSON.stringify(cleanState, null, 2),
+    serializedJson,
     "```",
     "",
   ].join("\n");

@@ -35,7 +35,7 @@ const filePath = process.env.WAREHOUSE_MEMORY_FILE?.trim()
   : path.join(WORKSPACE_ROOT, MEMORY_REL);
 
 const DEFAULT_SOP =
-  "QUY CHUẨN ĐÓNG GÓI 5 BƯỚC & TƯỜNG LỬA VÙNG B (KHÓA CỨNG): (1) Quay video đóng gói liên tục 1 khung hình rõ mã vận đơn & đủ sản phẩm/phân loại trước khi niêm phong. (2) Kiểm tra đúng Mã SKU, Màu sắc, Kích cỡ/Phân loại & ngoại quan nguyên vẹn trước khi đóng túi/hộp chống sốc phù hợp. (3) Hàng hoàn về bắt buộc quay video mở kiện đối chiếu mã vận đơn để kiểm tra ngoại quan/tem mác trước khi nhập lại kho hoặc bấm Khiếu nại sàn trong hạn SLA. (4) Cấm tuyệt đối bỏ thư cảm ơn/card có SĐT, Zalo, Facebook, mã QR chuyển khoản riêng hoặc điều hướng ngoài sàn (VÙNG B).";
+  "QUY CHUẨN ĐÓNG GÓI THỜI TRANG HP FASHION 4 BƯỚC & TƯỜNG LỬA VÙNG B (KHÓA CỨNG): (1) Đối chiếu đúng Mã mẫu, Màu sắc, Size & số lượng, kiểm tra đường may, cúc/khóa & tem mác nguyên vẹn -> (2) Gấp gọn bọc túi zip/túi bảo vệ chống bụi ẩm và niêm phong kiện hàng chắc chắn -> (3) Thiệp cảm ơn / hướng dẫn đổi size sạch luật (CẤM chèn SĐT/Zalo/QR kéo giao dịch ngoài sàn) -> (4) Quay video đóng gói & khui hàng hoàn rõ mã vận đơn + tem mác sản phẩm, lưu trữ >= 30 ngày để đối soát khiếu nại.";
 
 function defaultState() {
   return {
@@ -55,16 +55,17 @@ function defaultState() {
 }
 
 function detectIndustry(rawDoc, flagIndustry) {
-  if (flagIndustry === "cosmetics" || flagIndustry === "tpbvsk" || flagIndustry === "general") {
+  if (flagIndustry === "fashion" || flagIndustry === "cosmetics" || flagIndustry === "tpbvsk" || flagIndustry === "general") {
     return flagIndustry;
   }
   const low = String(rawDoc || "").toLowerCase();
   if (low.includes("tpbvsk") || low.includes("thực phẩm bảo vệ sức khỏe")) return "tpbvsk";
   if (low.includes("hsd mỹ phẩm") || low.includes("luật mỹ phẩm")) return "cosmetics";
-  return "general";
+  return "fashion";
 }
 
-function evaluateFefo(expiryDate, industry = "general") {
+function evaluateFefo(expiryDate, industry = "fashion") {
+  if (industry === "fashion") return { tier: "green", canSell: true };
   const trimmed = String(expiryDate || "").trim();
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? Date.parse(`${trimmed}T00:00:00Z`) : NaN;
   if (!Number.isFinite(parsed)) {
@@ -81,11 +82,11 @@ function evaluateFefo(expiryDate, industry = "general") {
   return { tier: "green", canSell: true };
 }
 
-function enforceQuarantine(ret, industry = "general") {
+function enforceQuarantine(ret, industry = "fashion") {
   const alwaysUnsafe =
     ret.reason === "allergy_p0" || ret.reason === "damaged_leak" || ret.reason === "wrong_or_swap";
   const strictUnsafe =
-    industry !== "general" && (!ret.sealIntact || ret.reason !== "bom_nguyen_seal");
+    industry !== "fashion" && industry !== "general" && (!ret.sealIntact || ret.reason !== "bom_nguyen_seal");
   if ((alwaysUnsafe || strictUnsafe) && ret.decision === "restock_pending_qc") {
     return { ...ret, decision: "quarantine_locked" };
   }
@@ -140,19 +141,26 @@ function writeDoc(docTitle, state, industry = "general") {
   const slaRiskOrders = state.orders.filter((o) => o.stage === "sla_risk").length;
   const quarantinedReturns = state.returns.filter((r) => r.decision === "quarantine_locked").length;
 
+  const summaryLine =
+    industry === "fashion"
+      ? `- Tồn kho thời trang (${state.lots.length} mã mẫu/size · Tổng khả dụng mở bán ${totalSellable}): Sắp đứt size (< ${lowThresh}) ${lowStockCount} mã`
+      : `- Tồn kho (${state.lots.length} mã/lô · Tổng khả dụng mở bán ${totalSellable}): Tồn thấp (< ${lowThresh}) ${lowStockCount} mã · Cảnh báo cận/hết HSD: Đỏ ${redCount} / Cam ${orangeCount}`;
+  const serializedJson =
+    state.lots.length > 200 ? JSON.stringify(state) : JSON.stringify(state, null, 2);
+
   const md = [
     "---",
     `title: ${docTitle}`,
-    "aliases: [kho vận, tồn kho pos, tồn kho đa sàn, đơn trễ sla, hàng hoàn, sao quả tạ]",
+    "aliases: [kho vận, tồn kho pos, tồn kho đa sàn, tồn size thời trang, đơn trễ sla, hàng hoàn, sao quả tạ]",
     "---",
     "",
-    `- Tồn kho (${state.lots.length} mã/lô · Tổng khả dụng mở bán ${totalSellable}): Tồn thấp (< ${lowThresh}) ${lowStockCount} mã · Cảnh báo cận/hết HSD: Đỏ ${redCount} / Cam ${orangeCount}`,
+    summaryLine,
     `- Đơn hàng & SLA (${state.orders.length} đơn theo dõi): Chờ đóng/bàn giao ${waitingOrders} đơn · Nguy cơ trễ SLA ${slaRiskOrders} đơn`,
     `- Hàng hoàn & QC (${state.returns.length} kiện): Đang khóa cách ly ${quarantinedReturns} kiện`,
     `- Quy chuẩn đóng gói & an toàn: ${state.rules.packingSopLocked}`,
     "",
     "```json",
-    JSON.stringify(state, null, 2),
+    serializedJson,
     "```",
     "",
   ].join("\n");

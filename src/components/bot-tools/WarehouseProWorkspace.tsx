@@ -80,12 +80,26 @@ const ORDER_STAGE_BADGE: Record<WarehouseOrderStage, string> = {
   sla_risk: "border-danger/60 bg-danger/15 text-danger font-semibold",
 };
 
+const FASHION_RETURN_REASON_OPTIONS: ReadonlyArray<{ id: WarehouseReturnReason; label: string }> = [
+  { id: "bom_nguyen_seal", label: "Đổi size / Bom hàng · Còn nguyên tem mác" },
+  { id: "damaged_leak", label: "Hàng lỗi vải / Rách / Dính bẩn" },
+  { id: "broken_seal", label: "Đã tháo tag / Có dấu hiệu mặc thử" },
+  { id: "wrong_or_swap", label: "Sai mẫu / Sai size / Nghi tráo hàng" },
+  { id: "allergy_p0", label: "Khiếu nại khẩn P0 / Tranh chấp sàn" },
+];
+
 const RETURN_REASON_OPTIONS: ReadonlyArray<{ id: WarehouseReturnReason; label: string }> = [
   { id: "bom_nguyen_seal", label: "Bom hàng · Nguyên seal" },
   { id: "damaged_leak", label: "Móp vỡ / Rò rỉ vận chuyển" },
   { id: "broken_seal", label: "Rách seal / Thủng vỉ / Đã mở" },
   { id: "wrong_or_swap", label: "Sai hàng / Nghi tráo hàng" },
   { id: "allergy_p0", label: "Khách báo kích ứng / P0" },
+];
+
+const FASHION_RETURN_DECISION_OPTIONS: ReadonlyArray<{ id: WarehouseReturnDecision; label: string }> = [
+  { id: "restock_pending_qc", label: "QC xong nhập lại kho bán" },
+  { id: "quarantine_locked", label: "HÀNG LỖI · TÁCH KHO KHÔNG BÁN" },
+  { id: "claim_submitted", label: "Đã khiếu nại sàn" },
 ];
 
 const RETURN_DECISION_OPTIONS: ReadonlyArray<{ id: WarehouseReturnDecision; label: string }> = [
@@ -156,8 +170,12 @@ export function WarehouseProWorkspace({
   const [addingOrder, setAddingOrder] = useState(false);
   const [addingReturn, setAddingReturn] = useState(false);
 
+  const isFashion = ctx.industry === "fashion";
+  const returnReasonOptions = isFashion ? FASHION_RETURN_REASON_OPTIONS : RETURN_REASON_OPTIONS;
+  const returnDecisionOptions = isFashion ? FASHION_RETURN_DECISION_OPTIONS : RETURN_DECISION_OPTIONS;
+
   const defaultExpiry = useMemo(() => {
-    if (ctx.industry === "general") return "";
+    if (ctx.industry === "fashion" || ctx.industry === "general") return "";
     const d = new Date();
     d.setUTCMonth(d.getUTCMonth() + 14);
     return d.toISOString().slice(0, 10);
@@ -191,8 +209,8 @@ export function WarehouseProWorkspace({
     orderCode: "",
     returnTracking: "",
     skuAndBatch: "",
-    reason: "broken_seal" as WarehouseReturnReason,
-    sealIntact: false,
+    reason: (isFashion ? "bom_nguyen_seal" : "broken_seal") as WarehouseReturnReason,
+    sealIntact: isFashion,
     unboxVideoRef: "",
     claimDeadlineNote: `Khiếu nại trong ${ctx.claimWindowLabel}`,
   });
@@ -335,7 +353,10 @@ export function WarehouseProWorkspace({
   };
 
   const usesExpiryTracking = useMemo(
-    () => ctx.industry !== "general" || studio.lots.some((l) => Boolean(l.expiryDate.trim())),
+    () =>
+      ctx.industry === "cosmetics" ||
+      ctx.industry === "tpbvsk" ||
+      (ctx.industry === "general" && studio.lots.some((l) => Boolean((l.expiryDate ?? "").trim()))),
     [ctx.industry, studio.lots],
   );
 
@@ -681,24 +702,36 @@ export function WarehouseProWorkspace({
         ? "Kênh Người Bán Shopee (Trả hàng / Hoàn tiền / Khiếu nại ĐVVC)"
         : "TikTok Shop Seller Center (Đơn hoàn trả / Khiếu nại vận chuyển)";
     const quarantineNote =
-      ctx.industry === "general"
-        ? "kiểm tra ngoại quan/tem mác và khóa quarantine_locked nếu kiện hàng móp vỡ hư hỏng hoặc nghi bị tráo"
+      isFashion || ctx.industry === "general"
+        ? "kiểm tra tem mác/ngoại quan và khóa quarantine_locked nếu hàng lỗi rách/bẩn hoặc nghi bị tráo"
         : "mọi kiện rách seal / móp vỡ / kích ứng bắt buộc khóa trạng thái quarantine_locked — cấm nhập lại kho bán";
     dispatchPromptWithFlush(
-      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM LẬT TRANG CHỤP SNAPSHOT]\nHãy mở trình duyệt ${portal} của gian hàng, gắn mã JS từ warehouse-studio.mjs browser-hook qua agent_browser_eval ({ world: "page" }) và đọc JSON danh sách đơn hoàn trả / giao thất bại mới nhất qua window.__BMB_DRAIN__("") / window.__BMB_DOM_JSON__(100), phân loại tình trạng kiện hoàn (${quarantineNote}) rồi ghi 1 lần lên Tab 3 qua node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs batch-json (hoặc upsert-return).`,
+      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM LẬT TRANG CHỤP SNAPSHOT]\nHãy mở trình duyệt ${portal} bằng agent_browser_open ({ noSnapshot: true }), ưu tiên đọc JSON mạng qua agent_browser_json ({ source: "network", action: "list" | "read" | "save" }) (hoặc gắn mã JS từ warehouse-studio.mjs browser-hook qua agent_browser_eval), phân loại tình trạng kiện hoàn (${quarantineNote}) rồi ghi 1 lần lên Tab 3 qua node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs batch-json (hoặc upsert-return).`,
     );
   };
 
   const handleClaimReturnOnPlatform = (ret: WarehouseReturnCase) => {
     dispatchPromptWithFlush(
-      `Hãy chuẩn bị hồ sơ khiếu nại đền bù trên sàn ở chế độ Bản nháp (--draft) trong khung hạn ${ctx.claimWindowLabel} cho kiện hoàn:\n- Mã đơn: ${ret.orderCode} · MVĐ hoàn: ${ret.returnTracking}\n- Sản phẩm & Lô: ${ret.skuAndBatch}\n- Lý do / Lỗi ghi nhận: ${RETURN_REASON_OPTIONS.find((x) => x.id === ret.reason)?.label ?? ret.reason}\n- Mã Video khui kiện 6 mặt: ${ret.unboxVideoRef}\nHãy đối chiếu thêm mã video đóng gói gốc 5 bước của đơn ${ret.orderCode} và soạn sẵn nội dung biểu mẫu khiếu nại cho chủ shop bấm nộp.`,
+      `Hãy chuẩn bị hồ sơ khiếu nại đền bù trên sàn ở chế độ Bản nháp (--draft) trong khung hạn ${ctx.claimWindowLabel} cho kiện hoàn:\n- Mã đơn: ${ret.orderCode} · MVĐ hoàn: ${ret.returnTracking}\n- ${isFashion ? "Mẫu SP & Size" : "Sản phẩm & Lô"}: ${ret.skuAndBatch}\n- Lý do / Lỗi ghi nhận: ${returnReasonOptions.find((x) => x.id === ret.reason)?.label ?? ret.reason}\n- Mã Video khui kiện: ${ret.unboxVideoRef}\nHãy đối chiếu thêm mã video đóng gói gốc của đơn ${ret.orderCode} và soạn sẵn nội dung biểu mẫu khiếu nại cho chủ shop bấm nộp.`,
     );
   };
 
   const handleNotifyCskhForReturn = (ret: WarehouseReturnCase) => {
-    const urgentTag = ret.reason === "allergy_p0" ? " [KHẨN CẤP P0 — KHÁCH BÁO KÍCH ỨNG/PHẢN ỨNG]" : "";
+    const urgentTag =
+      ret.reason === "allergy_p0"
+        ? isFashion
+          ? " [KHẨN CẤP P0 — TRANH CHẤP SÀN]"
+          : " [KHẨN CẤP P0 — KHÁCH BÁO KÍCH ỨNG/PHẢN ỨNG]"
+        : "";
+    const tagStatus = isFashion
+      ? ret.sealIntact
+        ? "Nguyên tem mác"
+        : "Mất tag / cần QC"
+      : ret.sealIntact
+        ? "Nguyên seal"
+        : "Đã mất seal — Đã khóa cách ly cấm nhập lại bán";
     dispatchPromptWithFlush(
-      `Hãy dùng coordinate_bots báo ngay cho đồng đội ${ctx.cskhBotMention} cùng phòng${urgentTag}:\n- Kiện hoàn đơn ${ret.orderCode} (${ret.skuAndBatch}) · Tình trạng: ${RETURN_REASON_OPTIONS.find((x) => x.id === ret.reason)?.label ?? ret.reason} (${ret.sealIntact ? "Nguyên seal" : "Đã mất seal — Đã khóa cách ly cấm nhập lại bán"}).\n- Nhờ CSKH phối hợp chăm sóc khách trên chat sàn (tuân thủ tường lửa Vùng B) và lưu ý kiểm tra phản hồi cùng lô hàng.`,
+      `Hãy dùng coordinate_bots báo ngay cho đồng đội ${ctx.cskhBotMention} cùng phòng${urgentTag}:\n- Kiện hoàn đơn ${ret.orderCode} (${ret.skuAndBatch}) · Tình trạng: ${returnReasonOptions.find((x) => x.id === ret.reason)?.label ?? ret.reason} (${tagStatus}).\n- Nhờ CSKH phối hợp chăm sóc khách trên chat sàn (tuân thủ tường lửa Vùng B) và đối chiếu tình trạng mẫu/size liên quan.`,
     );
   };
 
@@ -741,7 +774,9 @@ export function WarehouseProWorkspace({
               <Boxes size={13} />
               {usesExpiryTracking
                 ? `Tồn Kho Lô & FEFO (${numFmt.format(studio.lots.length)})`
-                : `Tồn Kho & Phân Loại (${numFmt.format(studio.lots.length)})`}
+                : isFashion
+                  ? `Tồn Kho Mẫu & Size (${numFmt.format(studio.lots.length)})`
+                  : `Tồn Kho & Phân Loại (${numFmt.format(studio.lots.length)})`}
             </button>
             <button
               type="button"
@@ -810,7 +845,9 @@ export function WarehouseProWorkspace({
                   hint={
                     usesExpiryTracking
                       ? `Theo dõi ${numFmt.format(studio.lots.length)} lô FEFO (đã trừ đơn chờ & lô khóa)`
-                      : `Theo dõi ${numFmt.format(studio.lots.length)} mã SKU / phân loại (đã trừ đơn chờ)`
+                      : isFashion
+                        ? `Theo dõi ${numFmt.format(studio.lots.length)} phân loại mẫu/size (đã trừ đơn chờ)`
+                        : `Theo dõi ${numFmt.format(studio.lots.length)} mã SKU / phân loại (đã trừ đơn chờ)`
                   }
                   tone="success"
                 />
@@ -823,19 +860,21 @@ export function WarehouseProWorkspace({
                   />
                 ) : (
                   <KpiCard
-                    label="Trạng thái mở bán SKU"
+                    label={isFashion ? "Trạng thái phân loại Màu/Size" : "Trạng thái mở bán SKU"}
                     value={`${numFmt.format(inStockCount)} còn · ${numFmt.format(outOfStockCount)} hết`}
-                    hint="Tự động mở bán không ràng buộc hạn sử dụng"
+                    hint={isFashion ? "Quản lý theo Mã mẫu · Màu · Size (không dùng HSD)" : "Tự động mở bán không ràng buộc hạn sử dụng"}
                     tone={outOfStockCount > 0 ? "warning" : "success"}
                   />
                 )}
                 <KpiCard
-                  label={`Mã tồn thấp (< ${studio.rules.lowStockThreshold})`}
+                  label={isFashion ? `Sắp đứt size (< ${studio.rules.lowStockThreshold})` : `Mã tồn thấp (< ${studio.rules.lowStockThreshold})`}
                   value={`${numFmt.format(lowStockLots.length)} mã`}
                   hint={
                     ctx.peerWarehouseBotMention
                       ? `Đa sàn: Giữ đệm ${studio.rules.crossChannelBufferPerSite}/sàn khi < ${studio.rules.lowStockThreshold}`
-                      : "Cảnh báo đặt hàng bổ sung trước điểm ROP"
+                      : isFashion
+                        ? "Ưu tiên bổ sung xưởng/kho trước khi đứt size bán chạy"
+                        : "Cảnh báo đặt hàng bổ sung trước điểm ROP"
                   }
                   tone={lowStockLots.length > 0 ? "warning" : "ink"}
                 />
@@ -915,12 +954,16 @@ export function WarehouseProWorkspace({
                     <h2 className="text-[14px] font-semibold text-ink">
                       {usesExpiryTracking
                         ? "Bảng Tồn Kho Theo Lô, Hạn Sử Dụng (FEFO) & Dự Báo Đứt Hàng (DOI / ROP)"
-                        : "Bảng Quản Lý Tồn Kho SKU, Phân Loại & Dự Báo Đứt Hàng (DOI / ROP)"}
+                        : isFashion
+                          ? "Bảng Tồn Kho Thời Trang Theo Mã Mẫu – Màu – Size & Dự Báo Đứt Size (DOI / ROP)"
+                          : "Bảng Quản Lý Tồn Kho SKU, Phân Loại & Dự Báo Đứt Hàng (DOI / ROP)"}
                     </h2>
                     <p className="text-[12px] text-ink-secondary">
                       {usesExpiryTracking
                         ? "Lô hết hạn trước xuất trước (FEFO). Sửa trực tiếp Hạn dùng, Tồn POS, Tồn sàn trên từng dòng để tự động tính lại số ngày đủ bán (DOI)."
-                        : "Sửa trực tiếp Tồn POS, Tồn sàn, Đơn TB/ngày trên từng dòng để tự động tính tồn khả dụng và số ngày đủ bán (DOI)."}
+                        : isFashion
+                          ? "Sửa trực tiếp Tồn POS, Tồn sàn, tốc độ bán/ngày trên từng màu/size để tự động tính tồn khả dụng và cảnh báo sắp đứt size."
+                          : "Sửa trực tiếp Tồn POS, Tồn sàn, Đơn TB/ngày trên từng dòng để tự động tính tồn khả dụng và số ngày đủ bán (DOI)."}
                     </p>
                   </div>
 
@@ -1106,7 +1149,13 @@ export function WarehouseProWorkspace({
                         setSearchQuery(e.target.value);
                         setVisibleLimit(100);
                       }}
-                      placeholder={usesExpiryTracking ? "Tìm SKU, tên SP, số lô..." : "Tìm mã SKU, tên SP, phân loại..."}
+                      placeholder={
+                        usesExpiryTracking
+                          ? "Tìm SKU, tên SP, số lô..."
+                          : isFashion
+                            ? "Tìm mã mẫu (HP100, A6...), tên SP, màu/size..."
+                            : "Tìm mã SKU, tên SP, phân loại..."
+                      }
                       className={cn(fieldCls, "h-8 pl-8 text-[12px]")}
                     />
                   </div>
@@ -1116,8 +1165,8 @@ export function WarehouseProWorkspace({
                   <table className="w-full border-collapse text-left text-[12px]">
                     <thead>
                       <tr className="border-b border-hairline/50 bg-panel/60 text-ink-secondary">
-                        <th className="px-3 py-2.5 font-semibold">Sản phẩm & Mã SKU</th>
-                        <th className="px-3 py-2.5 font-semibold">Phân loại / Quy cách</th>
+                        <th className="px-3 py-2.5 font-semibold">{isFashion ? "Mẫu sản phẩm & Mã SKU" : "Sản phẩm & Mã SKU"}</th>
+                        <th className="px-3 py-2.5 font-semibold">{isFashion ? "Màu sắc / Size" : "Phân loại / Quy cách"}</th>
                         {usesExpiryTracking && (
                           <>
                             <th className="px-3 py-2.5 font-semibold">Số lô (Batch)</th>
@@ -1529,7 +1578,7 @@ export function WarehouseProWorkspace({
                                 type="text"
                                 aria-label={`Mã video đóng gói đơn ${ord.orderCode}`}
                                 value={ord.packVideoRef}
-                                placeholder="Mã video 5 bước..."
+                                placeholder="Mã video đóng gói..."
                                 onChange={(e) => handlePatchOrder(ord.id, { packVideoRef: e.target.value })}
                                 className="h-7 w-36 rounded-md border border-hairline/50 bg-inset px-2 font-mono text-[11px] text-ink outline-none focus:border-accent"
                               />
@@ -1550,33 +1599,6 @@ export function WarehouseProWorkspace({
                     </tbody>
                   </table>
                 </div>
-
-                {filteredLots.length > visibleLimit && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline/40 bg-inset/40 px-3.5 py-2 text-[12px] text-ink-secondary">
-                    <span>
-                      Đang hiển thị <strong className="text-ink">{numFmt.format(visibleLots.length)}</strong> /{" "}
-                      <strong className="text-ink">{numFmt.format(filteredLots.length)}</strong> mã
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setVisibleLimit((cur) => cur + 200)}
-                        className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink hover:bg-ink/[0.06]"
-                      >
-                        Xem thêm 200 mã
-                      </button>
-                      {filteredLots.length <= 1500 && (
-                        <button
-                          type="button"
-                          onClick={() => setVisibleLimit(filteredLots.length)}
-                          className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
-                        >
-                          Hiện tất cả
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
               </section>
             </div>
           )}
@@ -1587,10 +1609,14 @@ export function WarehouseProWorkspace({
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div>
                     <h2 className="text-[14px] font-semibold text-ink">
-                      Bảng Kiểm Kiện Hàng Hoàn, Cách Ly An Toàn & Hồ Sơ Khiếu Nại ({ctx.claimWindowLabel})
+                      {isFashion
+                        ? `Bảng Kiểm Kiện Hàng Hoàn Thời Trang, QC Tem Mác & Khiếu Nại (${ctx.claimWindowLabel})`
+                        : `Bảng Kiểm Kiện Hàng Hoàn, Cách Ly An Toàn & Hồ Sơ Khiếu Nại (${ctx.claimWindowLabel})`}
                     </h2>
                     <p className="text-[12px] text-ink-secondary">
-                      Mọi kiện hoàn rách seal, thủng vỉ, móp vỡ hoặc hoàn do kích ứng đều tự động khóa cứng vào diện <strong>CÁCH LY · CẤM NHẬP BÁN</strong>.
+                      {isFashion
+                        ? "Kiểm tra tem mác, ngoại quan & đối chiếu video khui kiện: hàng nguyên tag đủ điều kiện QC nhập lại kho bán; hàng rách/bẩn/sai mẫu tách riêng để khiếu nại sàn."
+                        : "Mọi kiện hoàn rách seal, thủng vỉ, móp vỡ hoặc hoàn do kích ứng đều tự động khóa cứng vào diện CÁCH LY · CẤM NHẬP BÁN."}
                     </p>
                   </div>
 
@@ -1642,7 +1668,7 @@ export function WarehouseProWorkspace({
                     />
                     <input
                       type="text"
-                      placeholder="Sản phẩm & Số lô"
+                      placeholder={isFashion ? "Mẫu SP & Màu/Size (vd: Đầm HP100 Đỏ M)" : "Sản phẩm & Số lô"}
                       value={newReturn.skuAndBatch}
                       onChange={(e) => setNewReturn({ ...newReturn, skuAndBatch: e.target.value })}
                       className={fieldCls}
@@ -1660,7 +1686,7 @@ export function WarehouseProWorkspace({
                       }}
                       className={fieldCls}
                     >
-                      {RETURN_REASON_OPTIONS.map((opt) => (
+                      {returnReasonOptions.map((opt) => (
                         <option key={opt.id} value={opt.id} className="bg-card text-ink">
                           {opt.label}
                         </option>
@@ -1668,7 +1694,7 @@ export function WarehouseProWorkspace({
                     </select>
                     <input
                       type="text"
-                      placeholder="Mã Video khui kiện 6 mặt"
+                      placeholder="Mã Video khui kiện"
                       value={newReturn.unboxVideoRef}
                       onChange={(e) => setNewReturn({ ...newReturn, unboxVideoRef: e.target.value })}
                       className={fieldCls}
@@ -1680,7 +1706,7 @@ export function WarehouseProWorkspace({
                         disabled={newReturn.reason !== "bom_nguyen_seal"}
                         onChange={(e) => setNewReturn({ ...newReturn, sealIntact: e.target.checked })}
                       />
-                      <span>Còn nguyên seal 100%</span>
+                      <span>{isFashion ? "Còn nguyên tem mác 100%" : "Còn nguyên seal 100%"}</span>
                     </label>
                     <div className="flex items-center gap-2 sm:col-span-2">
                       <button
@@ -1706,11 +1732,11 @@ export function WarehouseProWorkspace({
                     <thead>
                       <tr className="border-b border-hairline/50 bg-panel/60 text-ink-secondary">
                         <th className="px-3 py-2.5 font-semibold">Đơn & Vận đơn hoàn</th>
-                        <th className="px-3 py-2.5 font-semibold">Sản phẩm & Số lô</th>
+                        <th className="px-3 py-2.5 font-semibold">{isFashion ? "Mẫu SP & Màu/Size" : "Sản phẩm & Số lô"}</th>
                         <th className="px-3 py-2.5 font-semibold">Lý do / Tình trạng</th>
-                        <th className="px-3 py-2.5 font-semibold">Tem / Seal</th>
+                        <th className="px-3 py-2.5 font-semibold">{isFashion ? "Tem / Tag" : "Tem / Seal"}</th>
                         <th className="px-3 py-2.5 font-semibold">Quyết định Kho</th>
-                        <th className="px-3 py-2.5 font-semibold">Video khui 6 mặt</th>
+                        <th className="px-3 py-2.5 font-semibold">Video khui kiện</th>
                         <th className="px-3 py-2.5 font-semibold">Phối hợp nhanh</th>
                         <th className="w-9 px-2 py-2.5" />
                       </tr>
@@ -1724,7 +1750,7 @@ export function WarehouseProWorkspace({
                         </tr>
                       ) : (
                         studio.returns.map((ret) => {
-                          const unsafe = isUnsafeReturnForRestock(ret.reason, ret.sealIntact);
+                          const unsafe = isUnsafeReturnForRestock(ret.reason, ret.sealIntact, ctx.industry);
                           return (
                             <tr key={ret.id} className="border-b border-hairline/40 last:border-b-0 hover:bg-ink/[0.03]">
                               <td className="px-3 py-2.5">
@@ -1753,7 +1779,7 @@ export function WarehouseProWorkspace({
                                   }
                                   className="h-7 rounded-md border border-hairline/50 bg-inset px-2 text-[11.5px] text-ink outline-none focus:border-accent"
                                 >
-                                  {RETURN_REASON_OPTIONS.map((opt) => (
+                                  {returnReasonOptions.map((opt) => (
                                     <option key={opt.id} value={opt.id} className="bg-card text-ink">
                                       {opt.label}
                                     </option>
@@ -1764,13 +1790,19 @@ export function WarehouseProWorkspace({
                                 <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px]">
                                   <input
                                     type="checkbox"
-                                    aria-label={`Tình trạng nguyên seal đơn ${ret.orderCode}`}
+                                    aria-label={`Tình trạng nguyên tem đơn ${ret.orderCode}`}
                                     checked={ret.sealIntact}
                                     disabled={ret.reason !== "bom_nguyen_seal"}
                                     onChange={(e) => handlePatchReturn(ret.id, { sealIntact: e.target.checked })}
                                   />
                                   <span className={ret.sealIntact ? "text-success" : "font-semibold text-danger"}>
-                                    {ret.sealIntact ? "Nguyên seal" : "Mất seal"}
+                                    {isFashion
+                                      ? ret.sealIntact
+                                        ? "Nguyên tem"
+                                        : "Mất tag"
+                                      : ret.sealIntact
+                                        ? "Nguyên seal"
+                                        : "Mất seal"}
                                   </span>
                                 </label>
                               </td>
@@ -1790,7 +1822,7 @@ export function WarehouseProWorkspace({
                                       : "border-danger/60 bg-danger/15 font-semibold text-danger",
                                   )}
                                 >
-                                  {RETURN_DECISION_OPTIONS.filter(
+                                  {returnDecisionOptions.filter(
                                     (opt) => !unsafe || opt.id !== "restock_pending_qc",
                                   ).map((opt) => (
                                     <option key={opt.id} value={opt.id} className="bg-card text-ink">
@@ -1804,7 +1836,7 @@ export function WarehouseProWorkspace({
                                   type="text"
                                   aria-label={`Video khui hoàn đơn ${ret.orderCode}`}
                                   value={ret.unboxVideoRef}
-                                  placeholder="Mã video 6 mặt..."
+                                  placeholder="Mã video khui..."
                                   onChange={(e) => handlePatchReturn(ret.id, { unboxVideoRef: e.target.value })}
                                   className="h-7 w-32 rounded-md border border-hairline/50 bg-inset px-2 font-mono text-[11px] text-ink outline-none focus:border-accent"
                                 />
@@ -1845,40 +1877,13 @@ export function WarehouseProWorkspace({
                     </tbody>
                   </table>
                 </div>
-
-                {filteredLots.length > visibleLimit && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline/40 bg-inset/40 px-3.5 py-2 text-[12px] text-ink-secondary">
-                    <span>
-                      Đang hiển thị <strong className="text-ink">{numFmt.format(visibleLots.length)}</strong> /{" "}
-                      <strong className="text-ink">{numFmt.format(filteredLots.length)}</strong> mã
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setVisibleLimit((cur) => cur + 200)}
-                        className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink hover:bg-ink/[0.06]"
-                      >
-                        Xem thêm 200 mã
-                      </button>
-                      {filteredLots.length <= 1500 && (
-                        <button
-                          type="button"
-                          onClick={() => setVisibleLimit(filteredLots.length)}
-                          className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
-                        >
-                          Hiện tất cả
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
               </section>
 
               <section className="rounded-2xl border border-hairline/50 bg-card p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-2 text-[13.5px] font-semibold text-warning">
                     <ShieldCheck size={16} />
-                    <span>Quy Chuẩn Đóng Gói 5 Bước, Bảo Quản & Tường Lửa Vùng B</span>
+                    <span>{isFashion ? "Quy Chuẩn Đóng Gói Thời Trang 4 Bước & Tường Lửa Vùng B" : "Quy Chuẩn Đóng Gói 5 Bước, Bảo Quản & Tường Lửa Vùng B"}</span>
                   </div>
                   <span className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-0.5 text-[11px] font-semibold text-warning">
                     <Lock size={11} />
@@ -1896,7 +1901,11 @@ export function WarehouseProWorkspace({
                   </span>
                   <input
                     type="text"
-                    placeholder="Ví dụ: Lô Vitamin C mới để kệ tầng 2 phòng điều hòa, đơn hỏa tốc ưu tiên đóng trước 10h00..."
+                    placeholder={
+                      isFashion
+                        ? "Ví dụ: Mẫu đầm HP100 size S–M để kệ A2, đơn hỏa tốc ưu tiên đóng trước 10h00..."
+                        : "Ví dụ: Đơn hỏa tốc ưu tiên đóng trước 10h00, kiểm kỹ tem mác trước khi niêm phong..."
+                    }
                     value={studio.rules.customWarehouseNote ?? ""}
                     onChange={(e) => patchRules({ customWarehouseNote: e.target.value })}
                     className={fieldCls}

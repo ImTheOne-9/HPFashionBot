@@ -933,7 +933,7 @@ export function ReportProWorkspace({
                       />
                     </label>
                     <label className="block">
-                      <span className="text-[11px] text-ink-tertiary">Kho Vận & FEFO ({ctx.warehouseBotMention})</span>
+                      <span className="text-[11px] text-ink-tertiary">Kho Vận & Tồn Size ({ctx.warehouseBotMention})</span>
                       <input
                         type="text"
                         value={studio.roomNotes.warehouseSummary}

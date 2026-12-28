@@ -1,5 +1,5 @@
 export type AdsPlatform = "tiktok" | "shopee";
-export type AdsIndustry = "general" | "cosmetics" | "tpbvsk";
+export type AdsIndustry = "fashion" | "general" | "cosmetics" | "tpbvsk";
 export type AdsBrandKey = "generic";
 
 export type AdsCampaignFormat =
@@ -306,8 +306,8 @@ export const ADS_MEMORY_PATH = "memory/ads-studio.md";
 export const MANDATORY_ADS_TPBVSK_DISCLAIMER =
   "Thực phẩm này không phải là thuốc và không có tác dụng thay thế thuốc chữa bệnh.";
 
-const GENERAL_ADS_FIREWALL =
-  "KỶ LUẬT QUẢNG CÁO SÀN & TƯỜNG LỬA VÙNG B (KHÓA CỨNG): (1) Draft-First: AI chỉ kiểm toán và lưu Bản nháp ngân sách, Target ROI & chiến dịch khuyến mãi sàn, chờ chủ shop duyệt trước khi áp dụng. (2) Không tăng ngân sách cho SKU tồn kho thấp dưới ngưỡng an toàn. (3) Không cam kết phóng đại sai sự thật, không dùng video dính watermark sàn đối thủ và cấm chèn SĐT, Zalo, FB, link ngoài hoặc mã QR riêng.";
+const FASHION_ADS_FIREWALL =
+  "KỶ LUẬT QUẢNG CÁO THỜI TRANG HP FASHION & TƯỜNG LỬA VÙNG B (KHÓA CỨNG): (1) Draft-First: AI chỉ kiểm toán và lưu Bản nháp ngân sách, Target ROI & khuyến mãi sàn, chờ chủ shop duyệt trước khi áp dụng. (2) Cấm tăng ngân sách cho mẫu/size tồn thấp (<= 18 hoặc đứt size chủ lực S/M/L chưa xác nhận Kho Vận). (3) Không phóng đại sai chất liệu vải/form dáng, không dùng hình/video dính logo sàn đối thủ và cấm chèn SĐT, Zalo, FB, link ngoài hoặc mã QR riêng.";
 
 const COSMETICS_ADS_FIREWALL =
   "KỶ LUẬT ADS & ĐĂNG KÊNH MỸ PHẨM (KHÓA CỨNG): (1) Draft-First: AI chỉ kiểm toán và lưu Bản nháp trên TikTok Ads / TikTok Studio / Khuyến mãi sàn, KHÔNG tự bấm Xuất bản, xác nhận giá Campaign hoặc tăng ngân sách vượt trần khi chưa duyệt. (2) Cấm tăng thầu SKU tồn thấp (<= 18 hoặc DOI < 7 ngày chưa xác nhận Kho Vận). (3) Cấm tuyệt đối chữ trên video, lời thoại & caption có từ: đặc trị, chữa khỏi, kem trị nám, trị sẹo rỗ, cam kết 100%, trắng cấp tốc, ghép Before-After, cảnh lăn kim chảy máu/vết thương hở. (4) Tường lửa VÙNG B: cấm SĐT, Zalo, FB, link ngoài, QR riêng hoặc nhắc tên/logo Shopee.";
@@ -321,10 +321,10 @@ const TPBVSK_SHOPEE_ADS_FIREWALL =
 const TIKTOK_STUDIO_SAFE_ZONE_ITEMS = [
   "Khung dọc 9:16 (>= 1080×1920), sạch 100% logo CapCut / Shopee / kênh đối thủ",
   "Vùng an toàn chữ (Safe Zone): chừa trống 250px đỉnh, 420px đáy (tránh đè thẻ Giỏ vàng & caption), 180px lề phải",
-  "3 giây đầu (Hook 3s) khớp đúng nỗi đau & SKU gắn giỏ vàng (chỉ gắn 1 SKU chủ lực / video)",
+  "3 giây đầu (Hook 3s) quay rõ form dáng, chất vải & mẫu thời trang gắn giỏ vàng (ưu tiên 1 mã mẫu chủ lực / video)",
   "Đã bật Kiểm tra bản quyền âm thanh (Music Copyright Check) bằng nhạc thương mại TikTok",
-  "Caption & Text trên video đã qua Máy quét sạch luật (0 từ cấm đặc trị / VÙNG B, đủ khuyến cáo nếu là TPBVSK)",
-  "Đã kiểm tra tồn kho SKU > 0 (ưu tiên SKU tồn khỏe >= 20 để sẵn sàng bơm VSA / GMV Max)",
+  "Caption & Text trên video đã qua Máy quét sạch luật (0 vi phạm VÙNG B / sàn đối thủ, rõ thông tin size & chất liệu)",
+  "Đã kiểm tra tồn kho đủ size S/M/L/XL > 0 (ưu tiên mẫu tồn khỏe >= 20 để sẵn sàng bơm VSA / GMV Max)",
   "Chế độ Draft-First: Lưu Bản nháp / Hẹn lịch trên TikTok Studio chờ chủ shop bấm duyệt cuối",
 ];
 
@@ -421,11 +421,18 @@ export function detectAdsBotContext(botMeta: {
       fullText.includes("cosmetics") ||
       fullText.includes("skincare") ||
       fullText.includes("dưỡng da"));
-  const industry: AdsIndustry = isTpbvsk ? "tpbvsk" : isCosmetics ? "cosmetics" : "general";
+  const industry: AdsIndustry = isTpbvsk ? "tpbvsk" : isCosmetics ? "cosmetics" : "fashion";
 
   const brandKey: AdsBrandKey = "generic";
-  const brandDisplayName = "Gian hàng chính hãng";
-  const brandLabel = platform === "shopee" ? "Shopee Ads" : "TikTok Shop Ads";
+  const brandDisplayName = industry === "fashion" ? "HP Fashion" : "Gian hàng chính hãng";
+  const brandLabel =
+    industry === "fashion"
+      ? platform === "shopee"
+        ? "Shopee Ads · Thời trang"
+        : "TikTok Ads · Thời trang"
+      : platform === "shopee"
+        ? "Shopee Ads"
+        : "TikTok Shop Ads";
   const warehouseBotMention = platform === "shopee" ? "Bộ phận Kho Vận Shopee" : "Bộ phận Kho Vận TikTok";
   const kocBotMention = platform === "shopee" ? "Bộ phận Book KOC Shopee" : "Bộ phận Book KOC TikTok";
   const reportBotMention = platform === "shopee" ? "Bộ phận Báo Cáo Shopee" : "Bộ phận Báo Cáo TikTok";
@@ -438,9 +445,14 @@ export function detectAdsBotContext(botMeta: {
       brandKey,
       brandDisplayName,
       brandLabel,
-      headerTitle: "Quản Trị Shopee Ads, Đào Từ Khóa, Khuyến Mãi Sàn & Kiểm Soát TACOS",
+      headerTitle:
+        industry === "fashion"
+          ? "Quản Trị Shopee Ads Thời Trang, Từ Khóa & Kiểm Soát TACOS"
+          : "Quản Trị Shopee Ads, Đào Từ Khóa, Khuyến Mãi Sàn & Kiểm Soát TACOS",
       headerSubtitle:
-        "Kiểm tra Số dư Ví, tách GMV Max & Camp Thủ Công (Mã SKU, chỉnh Ngân sách/ROI), lọc từ khóa Vàng/Đốt tiền & kiểm toán Khuyến mãi sàn.",
+        industry === "fashion"
+          ? "Theo dõi Số dư Ví, GMV Max & Camp Thủ Công theo mã mẫu thời trang, kiểm soát ROAS/CIR/TACOS & tồn size trước khi tăng ngân sách."
+          : "Kiểm tra Số dư Ví, tách GMV Max & Camp Thủ Công (Mã SKU, chỉnh Ngân sách/ROI), lọc từ khóa Vàng/Đốt tiền & kiểm toán Khuyến mãi sàn.",
       supportsTikTokStudio: false,
       efficiencyMetricLabel: "TACOS Toàn Shop (%)",
       defaultTargetCirOrTacosPct: 11,
@@ -451,7 +463,7 @@ export function detectAdsBotContext(botMeta: {
           ? TPBVSK_SHOPEE_ADS_FIREWALL
           : industry === "cosmetics"
             ? COSMETICS_ADS_FIREWALL
-            : GENERAL_ADS_FIREWALL,
+            : FASHION_ADS_FIREWALL,
       tiktokStudioSafeZoneChecklist: TIKTOK_STUDIO_SAFE_ZONE_ITEMS,
       warehouseBotMention,
       kocBotMention,
@@ -469,9 +481,14 @@ export function detectAdsBotContext(botMeta: {
     brandKey,
     brandDisplayName,
     brandLabel,
-    headerTitle: "Quản Trị TikTok Ads, GMV Max, Đăng Kênh Gắn Giỏ & Khuyến Mãi Sàn",
+    headerTitle:
+      industry === "fashion"
+        ? "Quản Trị TikTok Ads Thời Trang, GMV Max & Kiểm Soát CIR"
+        : "Quản Trị TikTok Ads, GMV Max, Đăng Kênh Gắn Giỏ & Khuyến Mãi Sàn",
     headerSubtitle:
-      "Kiểm tra Số dư Ví, tách GMV Max & Camp Thủ Công (Mã SKU, chỉnh Ngân sách/ROI), bắt bệnh Hook 3s → CTR → CR, TikTok Studio & Khuyến mãi sàn.",
+      industry === "fashion"
+        ? "Theo dõi Số dư Ví, GMV Max & Camp Thủ Công theo mã mẫu HP Fashion, bắt bệnh Hook 3s → CTR → CR & đối chiếu tồn size trước khi đẩy ngân sách."
+        : "Kiểm tra Số dư Ví, tách GMV Max & Camp Thủ Công (Mã SKU, chỉnh Ngân sách/ROI), bắt bệnh Hook 3s → CTR → CR, TikTok Studio & Khuyến mãi sàn.",
     supportsTikTokStudio: true,
     efficiencyMetricLabel: "CIR Ads (%)",
     defaultTargetCirOrTacosPct: industry === "tpbvsk" ? 15 : 18,
@@ -482,7 +499,7 @@ export function detectAdsBotContext(botMeta: {
         ? TPBVSK_TIKTOK_ADS_FIREWALL
         : industry === "cosmetics"
           ? COSMETICS_ADS_FIREWALL
-          : GENERAL_ADS_FIREWALL,
+          : FASHION_ADS_FIREWALL,
     tiktokStudioSafeZoneChecklist: TIKTOK_STUDIO_SAFE_ZONE_ITEMS,
     warehouseBotMention,
     kocBotMention,

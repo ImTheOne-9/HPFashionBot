@@ -12,14 +12,15 @@ import {
 } from "./warehouse-engine";
 
 describe("warehouse-engine", () => {
-  it("defaults to general multi-industry mode so undated SKUs stay sellable, while preserving cosmetics/TPBVSK FEFO rules", () => {
-    const generalShopee = detectWarehouseBotContext({
+  it("defaults to fashion mode for HP Fashion so undated SKUs stay sellable and normalizes legacy nulls, while preserving cosmetics/TPBVSK FEFO rules", () => {
+    const fashionShopee = detectWarehouseBotContext({
       name: "Bộ Phận Kho Vận Shopee",
       title: "Quản Lý Tồn Kho Thời Trang & Đơn Hàng Shopee",
     });
-    expect(generalShopee.platform).toBe("shopee");
-    expect(generalShopee.industry).toBe("general");
-    expect(generalShopee.cskhBotMention).toBe("Bộ phận CSKH Shopee");
+    expect(fashionShopee.platform).toBe("shopee");
+    expect(fashionShopee.industry).toBe("fashion");
+    expect(fashionShopee.headerTitle).toContain("Thời Trang");
+    expect(fashionShopee.cskhBotMention).toBe("Bộ phận CSKH Shopee");
 
     const undatedLot = {
       id: "garment-1",
@@ -35,10 +36,10 @@ describe("warehouse-engine", () => {
       leadTimeDays: 5,
       note: "",
     };
-    const generalEval = evaluateFefoLot(undatedLot.expiryDate, generalShopee);
-    expect(generalEval.tier).toBe("green");
-    expect(generalEval.canSell).toBe(true);
-    expect(computeLotInventoryMetrics(undatedLot, generalEval).sellableStock).toBe(23);
+    const fashionEval = evaluateFefoLot(undatedLot.expiryDate, fashionShopee);
+    expect(fashionEval.tier).toBe("green");
+    expect(fashionEval.canSell).toBe(true);
+    expect(computeLotInventoryMetrics(undatedLot, fashionEval).sellableStock).toBe(23);
     expect(lotEffectiveStock({ posStock: 0, channelStock: 48 })).toBe(48);
     expect(lotEffectiveStock({ posStock: 12, channelStock: 48 })).toBe(12);
 
@@ -54,9 +55,25 @@ describe("warehouse-engine", () => {
         unboxVideoRef: "VID-01",
         claimDeadlineNote: "24h",
       },
-      "general",
+      "fashion",
     );
     expect(fashionReturn.decision).toBe("restock_pending_qc");
+
+    const legacyNullMd = [
+      "```json",
+      JSON.stringify({
+        version: 1,
+        lots: [{ id: "sp-1", skuCode: "HP100", skuName: "Váy HP100", spec: "Đỏ,2XL", expiryDate: null, posStock: null, channelStock: 10, reservedOrders: null, dailySalesAvg: null, leadTimeDays: null }],
+        orders: [],
+        returns: [],
+        rules: {},
+      }),
+      "```",
+    ].join("\n");
+    const parsedNulls = parseWarehouseMemoryDoc(legacyNullMd, { name: "Bộ Phận Kho Vận Shopee" });
+    expect(parsedNulls?.lots[0]?.expiryDate).toBe("");
+    expect(parsedNulls?.lots[0]?.posStock).toBe(0);
+    expect(parsedNulls?.lots[0]?.channelStock).toBe(10);
 
     const cosmeticsCtx = detectWarehouseBotContext({
       name: "Kho Vận · TikTok Mỹ Phẩm",
