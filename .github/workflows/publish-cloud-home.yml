@@ -1,21 +1,6 @@
-name: Publish Cloud Home Image
+name: Publish HPFashion Cloud Home Image
 
 on:
-  push:
-    branches:
-      - main
-      - viethoang
-    paths:
-      - "Dockerfile"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "server/**"
-      - "shared/**"
-      - "src/**"
-      - "skills/**"
-      - "deploy/fly/**"
-      - "scripts/**"
-      - ".github/workflows/publish-cloud-home.yml"
   workflow_dispatch:
     inputs:
       grok_version:
@@ -31,7 +16,7 @@ jobs:
   build-and-push:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout BigmanBot repository
+      - name: Checkout HPFashionBot repository
         uses: actions/checkout@v4
 
       - name: Free runner disk space and ensure swap for Vite bundle
@@ -57,8 +42,8 @@ jobs:
         id: meta
         run: |
           OWNER_LOWER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
-          echo "image=ghcr.io/${OWNER_LOWER}/bigmanbot-cloud-home" >> "$GITHUB_OUTPUT"
-          echo "sha_tag=ghcr.io/${OWNER_LOWER}/bigmanbot-cloud-home:sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${OWNER_LOWER}/hpfashion-cloud-home" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=ghcr.io/${OWNER_LOWER}/hpfashion-cloud-home:sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push cloud-home image
         uses: docker/build-push-action@v6
