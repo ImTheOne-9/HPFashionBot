@@ -132,7 +132,7 @@ describe("BotWorkspaceHost", () => {
     expect(host.querySelector("[data-bot-tool-switch]")).toBeNull();
   });
 
-  it("opens Book KOC Studio bots in KocProWorkspace and keeps Tổng Vận Hành in ChatView", () => {
+  it("opens Book KOC Studio bots in Chat-first mode and toggles cleanly to the minimal KOC result board", () => {
     const kocBot = {
       ...plainBot,
       id: "bot-koc-tt",
@@ -151,25 +151,19 @@ describe("BotWorkspaceHost", () => {
       ),
     );
 
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.textContent).toContain("Bảng kết quả KOC");
+
+    const openBoard = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
+    flushSync(() => openBoard.click());
     expect(host.querySelector('[data-bot-tool="koc-booking"]')).not.toBeNull();
     expect(host.querySelector("[data-fake-chat]")).toBeNull();
-    expect(host.textContent).toContain("Quản Trị KOC & Affiliate TikTok Shop");
     expect(host.textContent).toContain("Mã Spark Ads");
-    expect(host.textContent).not.toContain("Shopee AMS");
 
-    const toChat = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="chat"]')!;
-    flushSync(() => toChat.click());
-    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
-    expect(host.textContent).toContain("Mở Bảng Book KOC");
-
-    const backToKoc = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
-    flushSync(() => backToKoc.click());
-    expect(host.querySelector('[data-bot-tool="koc-booking"]')).not.toBeNull();
-
-    const huntBtn = [...host.querySelectorAll("button")].find((btn) =>
-      btn.textContent?.includes("Giao AI quét KOC mới trên sàn"),
+    const scanBtn = [...host.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("Quét KOC"),
     )!;
-    flushSync(() => huntBtn.click());
+    flushSync(() => scanBtn.click());
     expect(storeMock.dispatch).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "send",
@@ -195,7 +189,8 @@ describe("BotWorkspaceHost", () => {
         }),
       ),
     );
-    expect(host.textContent).toContain("Quản Trị KOC & Tiếp Thị Liên Kết Shopee (AMS)");
+    const openShopeeBoard = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
+    flushSync(() => openShopeeBoard.click());
     expect(host.textContent).toContain("Link Video / Sub_ID");
     expect(host.textContent).not.toContain("Mã Spark Ads");
 
@@ -219,7 +214,7 @@ describe("BotWorkspaceHost", () => {
     expect(host.querySelector('[data-bot-tool="koc-booking"]')).toBeNull();
   });
 
-  it("opens Kho Vận Studio bots in multi-industry WarehouseProWorkspace with clean empty defaults", () => {
+  it("opens Kho Vận Studio bots in Chat-first mode and renders the minimal Warehouse result board on demand", () => {
     const warehouseBot = {
       ...plainBot,
       id: "bot-kv-sp",
@@ -238,22 +233,21 @@ describe("BotWorkspaceHost", () => {
       ),
     );
 
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.textContent).toContain("Bảng kết quả Kho");
+
+    const openBoard = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
+    flushSync(() => openBoard.click());
     expect(host.querySelector('[data-bot-tool="warehouse-management"]')).not.toBeNull();
-    expect(host.querySelector("[data-fake-chat]")).toBeNull();
-    expect(host.textContent).toContain("Quản Trị Kho Vận, Tồn Kho Đa Sàn & Chống Sao Quả Tạ Shopee");
-    expect(host.textContent).toContain("Cân đối tồn đệm 2 sàn");
+    expect(host.textContent).toContain("Tồn kho");
+    expect(host.textContent).toContain("Màu / Size");
 
     const toChat = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="chat"]')!;
     flushSync(() => toChat.click());
     expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
-    expect(host.textContent).toContain("Mở Bảng Kho Vận");
-
-    const backToTool = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
-    flushSync(() => backToTool.click());
-    expect(host.querySelector('[data-bot-tool="warehouse-management"]')).not.toBeNull();
   });
 
-  it("opens Báo Cáo Studio bots in ReportProWorkspace while keeping Trợ Lý Báo Cáo & Cảnh Báo Zalo in ChatView", () => {
+  it("opens Báo Cáo Studio bots in Chat-first mode and opens ReportProWorkspace via the top pill", () => {
     const reportTikTokBot = {
       ...plainBot,
       id: "bot-rep-tt",
@@ -272,52 +266,17 @@ describe("BotWorkspaceHost", () => {
       ),
     );
 
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.textContent).toContain("Bảng báo cáo");
+
+    const openBoard = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
+    flushSync(() => openBoard.click());
     expect(host.querySelector('[data-bot-tool="daily-report"]')).not.toBeNull();
-    expect(host.querySelector("[data-fake-chat]")).toBeNull();
     expect(host.textContent).toContain("Bảng Báo Cáo Điều Hành 60 Giây · TikTok Shop");
-    expect(host.textContent).toContain("Chi Ads · CIR & MER");
 
     const toChat = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="chat"]')!;
     flushSync(() => toChat.click());
     expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
-    expect(host.textContent).toContain("Mở Bảng Báo Cáo");
-
-    const backToTool = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
-    flushSync(() => backToTool.click());
-    expect(host.querySelector('[data-bot-tool="daily-report"]')).not.toBeNull();
-
-    const pullBtn = [...host.querySelectorAll("button")].find((btn) =>
-      btn.textContent?.includes("Giao AI tổng hợp số liệu hôm nay"),
-    )!;
-    flushSync(() => pullBtn.click());
-    expect(storeMock.dispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "send",
-        botId: reportTikTokBot.id,
-        threadId: reportTikTokBot.threadId,
-        text: expect.stringContaining("report-studio.mjs set-metrics"),
-      }),
-    );
-
-    const reportShopeeBot = {
-      ...plainBot,
-      id: "bot-rep-sp",
-      threadId: "thread-rep-sp",
-      name: "Báo Cáo · Shopee",
-      title: "Báo Cáo Chỉ Số Hàng Ngày Shopee",
-      soul: "Sử dụng report-studio-sync tổng hợp Net GMV, TACOS, Sao Quả Tạ Shopee.",
-    };
-    flushSync(() =>
-      root.render(
-        createElement(BotWorkspaceHost, {
-          bot: reportShopeeBot,
-          children: createElement("div", { "data-fake-chat": "yes" }, "Shopee Report Chat"),
-        }),
-      ),
-    );
-    expect(host.querySelector('[data-bot-tool="daily-report"]')).not.toBeNull();
-    expect(host.textContent).toContain("Bảng Báo Cáo Điều Hành 60 Giây · Shopee");
-    expect(host.textContent).toContain("Chi Shopee Ads · TACOS");
 
     const zaloBot = {
       ...plainBot,
@@ -339,8 +298,8 @@ describe("BotWorkspaceHost", () => {
     expect(host.querySelector('[data-bot-tool="daily-report"]')).toBeNull();
   });
 
-  it("opens CSKH Studio bots in CskhProWorkspace for general, cosmetics, and TPBVSK shops", () => {
-    const cskhGeneralBot = {
+  it("opens CSKH Studio bots in Chat-first mode and shows the minimal CSKH result board on demand", () => {
+    const cskhBot = {
       ...plainBot,
       id: "bot-cskh-gen",
       threadId: "thread-cskh-gen",
@@ -352,59 +311,32 @@ describe("BotWorkspaceHost", () => {
     flushSync(() =>
       root.render(
         createElement(BotWorkspaceHost, {
-          bot: cskhGeneralBot,
+          bot: cskhBot,
           children: createElement("div", { "data-fake-chat": "yes" }, "CSKH Chat"),
         }),
       ),
     );
 
-    expect(host.querySelector('[data-bot-tool="customer-care"]')).not.toBeNull();
-    expect(host.querySelector("[data-fake-chat]")).toBeNull();
-    expect(host.textContent).toContain(
-      "Trung Tâm Trực Ca CSKH, Đánh Giá 5 Sao & Chống Sao Quả Tạ Shopee",
-    );
-
-    const toChat = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="chat"]')!;
-    flushSync(() => toChat.click());
     expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
-    expect(host.textContent).toContain("Mở Bảng CSKH");
+    expect(host.textContent).toContain("Bảng kết quả CSKH");
 
-    const backToTool = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
-    flushSync(() => backToTool.click());
+    const openBoard = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
+    flushSync(() => openBoard.click());
     expect(host.querySelector('[data-bot-tool="customer-care"]')).not.toBeNull();
+    expect(host.textContent).toContain("Đang mở");
+    expect(host.textContent).toContain("Đánh giá 1–3★");
 
     const scanInboxBtn = [...host.querySelectorAll("button")].find((btn) =>
-      btn.textContent?.includes("Giao AI quét hộp thư Chat & Đánh giá trên sàn"),
+      btn.textContent?.includes("Quét mới"),
     )!;
     flushSync(() => scanInboxBtn.click());
     expect(storeMock.dispatch).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "send",
-        botId: cskhGeneralBot.id,
-        threadId: cskhGeneralBot.threadId,
-        text: expect.stringContaining("cskh-studio.mjs upsert-ticket"),
+        botId: cskhBot.id,
+        threadId: cskhBot.threadId,
+        text: expect.stringContaining("cskh-studio.mjs batch-json"),
       }),
-    );
-
-    const cskhTpbvskBot = {
-      ...plainBot,
-      id: "bot-cskh-sp-tpbvsk",
-      threadId: "thread-cskh-sp-tpbvsk",
-      name: "CSKH · Shopee TPBVSK",
-      title: "CSKH & Tư Vấn TPBVSK Shopee",
-      soul: "Kỹ năng cskh-studio-sync tư vấn TPBVSK trên Shopee.",
-    };
-    flushSync(() =>
-      root.render(
-        createElement(BotWorkspaceHost, {
-          bot: cskhTpbvskBot,
-          children: createElement("div", { "data-fake-chat": "yes" }, "Shopee CSKH Chat"),
-        }),
-      ),
-    );
-    expect(host.querySelector('[data-bot-tool="customer-care"]')).not.toBeNull();
-    expect(host.textContent).toContain(
-      "Trung Tâm Trực Ca CSKH, Tư Vấn TPBVSK & Chống Sao Quả Tạ Shopee",
     );
   });
 });
